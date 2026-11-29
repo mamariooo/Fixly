@@ -300,7 +300,9 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                   if (uid != null) {
                     try {
                       await _userRepo.switchActiveRole(uid, UserRole.client);
-                    } catch (_) {}
+                    } catch (e) {
+                      debugPrint('switchActiveRole failed: $e');
+                    }
                   }
                   if (!context.mounted) return;
                   Navigator.pushAndRemoveUntil(

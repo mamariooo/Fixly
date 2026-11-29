@@ -44,14 +44,14 @@ class AuthService {
     String emailToUse = trimmed;
 
     if (!trimmed.contains('@')) {
-      final matchedUser = await _userRepo.findUserByPhone(trimmed);
-      if (matchedUser == null || matchedUser.email.isEmpty) {
+      final matchedEmail = await _userRepo.findLoginEmailByPhone(trimmed);
+      if (matchedEmail == null) {
         throw FirebaseAuthException(
           code: 'user-not-found',
           message: 'لا يوجد حساب مرتبط برقم الهاتف هذا.',
         );
       }
-      emailToUse = matchedUser.email;
+      emailToUse = matchedEmail;
     }
 
     final credential = await _auth.signInWithEmailAndPassword(
@@ -136,7 +136,7 @@ class AuthService {
 
       final account = await GoogleSignIn.instance.authenticate();
 
-      debugPrint('GOOGLE 3: Account selected: ${account.email}');
+      debugPrint('GOOGLE 3: Account selected');
 
       final googleAuth = account.authentication;
 
@@ -186,6 +186,15 @@ class AuthService {
       debugPrint('GOOGLE STACK TRACE: $stackTrace');
       rethrow;
     }
+  }
+
+  /// هل المستخدم الحالي أدمن؟ بيقرا الـ Custom Claim `admin` من الـ ID token
+  /// (بتتحط من السيرفر بس: tools/set_admin_claim.js).
+  Future<bool> isAdmin() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    final token = await user.getIdTokenResult(true);
+    return token.claims?['admin'] == true;
   }
 
   Future<void> sendPasswordReset(String email) {

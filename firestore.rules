@@ -1,0 +1,120 @@
+rules_version = '2';
+
+// مقترح مبني على قراية الكود فقط - لم يتم اختباره بالـ Emulator.
+// الأدمن = Custom Claim اسمها admin (تتحط من Admin SDK / Cloud Function).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function changed(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys);
+    }
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      // مفيش قراية عامة: البحث بالتليفون/الإيميل قبل الدخول لازم يتنقل لـ Cloud Function
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isOwner(uid)
+        && request.resource.data.role in ['client', 'technician']
+        && request.resource.data.activeRole == 'client'
+        && (
+          (request.resource.data.role == 'client'
+            && request.resource.data.accountStatus == 'active')
+          ||
+          (request.resource.data.role == 'technician'
+            && request.resource.data.accountStatus == 'pending_approval')
+        );
+
+      allow update: if isAdmin()
+        || (isOwner(uid)
+          && !changed(['role', 'uid', 'email'])
+          // طلب تفعيل دور الفني: مسموح يروح pending بس، مش active
+          && (!changed(['accountStatus'])
+              || request.resource.data.accountStatus == 'pending_approval')
+          // التبديل لوضع الفني بس لو معتمد
+          && (request.resource.data.activeRole != 'technician'
+              || (resource.data.isTechnician == true
+                  && resource.data.accountStatus == 'active')));
+
+      allow delete: if false;
+
+      // بيانات البروفايل الخاصة (عناوين، طرق دفع، مفضلة): صاحبها بس
+      match /data/{doc} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // ---------- technicianLocations (حالة أونلاين للفني) ----------
+    match /technicianLocations/{uid} {
+      allow read: if signedIn();
+      allow write: if isOwner(uid) || isAdmin();
+    }
+
+    // ---------- technicianProfiles ----------
+    match /technicianProfiles/{uid} {
+      allow read: if signedIn();
+
+      allow create: if isAdmin()
+        || (isOwner(uid)
+          && request.resource.data.status == 'pending_approval'
+          && request.resource.data.rating == 0
+          && request.resource.data.isAvailable == false);
+
+      // الفني مش بيغيّر status / rating / isExpert بنفسه
+      allow update: if isAdmin()
+        || (isOwner(uid) && !changed(['status', 'rating', 'ratingCount', 'isExpert']));
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- technicianApplications ----------
+    match /technicianApplications/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending_approval';
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- service_requests ----------
+    match /service_requests/{id} {
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.clientId == request.auth.uid
+                        || resource.data.technicianId == request.auth.uid));
+
+      allow create: if signedIn()
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.status == 'pending';
+
+      allow update: if isAdmin()
+        // العميل: إلغاء / تقييم / طريقة الدفع بس
+        || (resource.data.clientId == request.auth.uid
+            && onlyChanges(['status', 'rating', 'paymentMethod', 'paymentStatus', 'updatedAt'])
+            && (!changed(['status']) || request.resource.data.status == 'cancelled'))
+        // الفني المعيّن: مراحل الشغل والسعر
+        || (resource.data.technicianId == request.auth.uid
+            && onlyChanges(['status', 'technicianName', 'technicianPhone',
+                            'proposedPrice', 'price', 'updatedAt']));
+
+      allow delete: if false;
+    }
+
+    // ---------- notifications ----------
+    match /notifications/{id} {
+      allow read, update: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.userId is string
+        && request.resource.data.read == false;   // الأفضل تتعمل من Cloud Function
+      allow delete: if false;
+    }
+
+    // أي collection تانية: ممنوع
+    match /{document=**} { allow read, write: if false; }
+  }
+}

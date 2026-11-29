@@ -1,3 +1,4 @@
+import '../core/utils/error_text.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:flutter/material.dart';
@@ -95,7 +96,7 @@ class _TechnicianLoginScreenState extends State<TechnicianLoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('تعذر تسجيل الدخول: $e')));
+      ).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

@@ -1,3 +1,4 @@
+import '../core/utils/error_text.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fixly/admin/admin_home.dart';
 import 'package:flutter/material.dart';
@@ -245,7 +246,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     // 1. توجيه الأدمن لصفحة الأدمن
-    if (appUser.isAdmin) {
+    if (await _authService.isAdmin()) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const AdminHome()),
@@ -324,7 +325,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _bannerMessage = 'تعذر تسجيل الدخول: $e';
+        _bannerMessage = friendlyError(e);
       });
     } finally {
       if (mounted) setState(() => _isLoginLoading = false);
@@ -352,7 +353,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _bannerMessage = 'تعذر تسجيل الدخول بجوجل: $e';
+        _bannerMessage = friendlyError(e);
       });
     } finally {
       if (mounted) setState(() => _isGoogleLoading = false);

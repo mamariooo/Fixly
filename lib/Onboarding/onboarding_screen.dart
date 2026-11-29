@@ -1,3 +1,4 @@
+import '../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,7 +28,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('onboarding_completed', true);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('onboarding flag not saved: $e');
+    }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
@@ -67,7 +70,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Google sign-in failed: $e')));
+      ).showSnackBar(SnackBar(content: Text(friendlyError(e, arabic: false))));
     } finally {
       if (mounted) setState(() => _googleLoading = false);
     }

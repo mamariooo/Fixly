@@ -1,13 +1,10 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
 import 'Splash/Splash.dart';
 import 'admin/admin_login.dart';
-import 'core/services/database_seeder.dart';
 import 'firebase_options.dart';
 import 'home/Dashboard_Technician/technician_home_screen.dart';
 import 'home/home.dart';
@@ -33,21 +30,9 @@ Future<void> main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
-    // Initialize Google Sign-In
-    await GoogleSignIn.instance.initialize(
-      serverClientId: '998174646288-0sc6rvmk1b3qu36ln995acifec1fq7n4.apps.googleusercontent.com',
-    );
-
-    // زرع الفنيين الافتراضيين في الخلفية
-    DatabaseSeeder.instance.seedIfNeeded();
+    // Google Sign-In بيتعمله initialize مرة واحدة جوه AuthService
   } catch (e) {
-    debugPrint('Firebase / Google init notice: $e');
-  }
-
-  try {
-    await dotenv.load(fileName: '.env', isOptional: true);
-  } catch (e) {
-    debugPrint('dotenv notice: $e');
+    debugPrint('Firebase init notice: $e');
   }
 
   runApp(const MyApp());

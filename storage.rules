@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// مقترح - لم يتم اختباره. مسارات متوقعة لما ترفع الصور على Storage.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function validImage() {
+      return request.resource.contentType.matches('image/.*')
+          && request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // صور البطاقة: صاحبها يرفع، والأدمن بس يشوف
+    match /ids/{uid}/{file} {
+      allow write: if signedIn() && request.auth.uid == uid && validImage();
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // صور العطل: العميل يرفع، أي مستخدم مسجل يقرا (الفني محتاج يشوفها)
+    match /request-photos/{uid}/{file} {
+      allow write: if signedIn() && request.auth.uid == uid && validImage();
+      allow read: if signedIn();
+    }
+
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/app_user.dart';
+import '../services/account_lookup_service.dart';
 import 'firestore_paths.dart';
 
 String normalizeEgyptPhone(String raw) {
@@ -19,10 +20,14 @@ String normalizeEgyptPhone(String raw) {
 }
 
 class UserRepository {
-  UserRepository({FirebaseFirestore? firestore})
-    : _db = firestore ?? FirebaseFirestore.instance;
+  UserRepository({
+    FirebaseFirestore? firestore,
+    AccountLookupService? lookup,
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _lookup = lookup ?? AccountLookupService();
 
   final FirebaseFirestore _db;
+  final AccountLookupService _lookup;
   CollectionReference get _users => _db.collection(FirestorePaths.users);
   CollectionReference get _techProfiles =>
       _db.collection(FirestorePaths.technicianProfiles);
@@ -33,37 +38,19 @@ class UserRepository {
     return AppUser.fromMap(doc.data()! as Map<String, dynamic>, doc.id);
   }
 
-  Future<bool> isPhoneTaken(String phone, {String? excludeUid}) async {
-    final normalized = normalizeEgyptPhone(phone);
-    final snap = await _users
-        .where('phone', isEqualTo: normalized)
-        .limit(2)
-        .get();
-    for (final doc in snap.docs) {
-      if (excludeUid == null || doc.id != excludeUid) {
-        return true;
-      }
-    }
-    return false;
+  // البحث بالتليفون/الإيميل بقى عن طريق Cloud Functions (الـ Rules بتمنع query على users).
+  Future<bool> isPhoneTaken(String phone, {String? excludeUid}) {
+    return _lookup.isPhoneTaken(
+      normalizeEgyptPhone(phone),
+      excludeSelf: excludeUid != null,
+    );
   }
 
-  Future<bool> isEmailTaken(String email) async {
-    final snap = await _users
-        .where('email', isEqualTo: email.trim().toLowerCase())
-        .limit(1)
-        .get();
-    return snap.docs.isNotEmpty;
-  }
+  Future<bool> isEmailTaken(String email) => _lookup.isEmailTaken(email);
 
-  Future<AppUser?> findUserByPhone(String phone) async {
-    final normalized = normalizeEgyptPhone(phone);
-    final snap = await _users
-        .where('phone', isEqualTo: normalized)
-        .limit(1)
-        .get();
-    if (snap.docs.isEmpty) return null;
-    final doc = snap.docs.first;
-    return AppUser.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+  /// الإيميل المرتبط برقم تليفون (للدخول بالتليفون)، أو null.
+  Future<String?> findLoginEmailByPhone(String phone) {
+    return _lookup.resolveLoginEmail(normalizeEgyptPhone(phone));
   }
 
   /// ينشئ وثيقة مستخدم جديدة مع دعم الدور المزدوج (Dual Role)
@@ -161,7 +148,6 @@ class UserRepository {
     final updateData = <String, dynamic>{
       'isTechnician': true, // طلب مسجل
       'technicianSpecialty': specialty,
-      'isExpert': isExpert,
       'hourlyRate': hourlyRate ?? 180,
       'accountStatus': AccountStatus.pendingApproval.toFirestore(),
       // نبقي activeRole على client حتى الموافقة
@@ -185,6 +171,7 @@ class UserRepository {
       'phone': phone,
       'email': (userDoc.data() as Map?)?['email'] ?? '',
       'skill': specialty,
+      'requestedExpert': isExpert, // الأدمن هو اللي يحدد isExpert
       'years': '',
       'area': area ?? (userDoc.data() as Map?)?['area'] ?? 'القاهرة',
       'idPhotoName': '',
@@ -199,7 +186,6 @@ class UserRepository {
       'phone': phone,
       'specialty': specialty,
       'bio': bio ?? '',
-      'isExpert': isExpert,
       'hourlyRate': hourlyRate ?? 180,
       'area': area ?? 'القاهرة',
       'rating': 0.0,

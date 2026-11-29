@@ -106,7 +106,9 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
             'isAvailable': value,
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Failed to update availability: $e');
+    }
   }
 
   @override
@@ -474,7 +476,14 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
                       final p = req.photoUrls[idx];
                       return ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: !kIsWeb && File(p).existsSync()
+                        child: p.startsWith('http')
+                            ? Image.network(
+                                p,
+                                width: 90,
+                                height: 90,
+                                fit: BoxFit.cover,
+                              )
+                            : !kIsWeb && File(p).existsSync()
                             ? Image.file(
                                 File(p),
                                 width: 90,

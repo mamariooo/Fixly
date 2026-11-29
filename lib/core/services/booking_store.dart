@@ -156,16 +156,20 @@ class BookingStore extends ChangeNotifier {
 
     NotificationStore.instance.add(
       audience: NotificationAudience.technician,
+      userId: booking.technicianId,
       title: 'طلب صيانة جديد',
       body: '${booking.issue} (${booking.service})',
     );
     return booking;
   }
 
-  Future<void> cancel(Booking b) async {
-    if (!b.status.isActive) return;
-    if (b.status == BookingStatus.inProgress) return;
+  /// كل العمليات دي بترجع false وبترجّع الحالة المحلية لو الكتابة في Firestore فشلت،
+  /// عشان الواجهة ما تفضلش تعرض حالة مختلفة عن السيرفر.
+  Future<bool> cancel(Booking b) async {
+    if (!b.status.isActive) return false;
+    if (b.status == BookingStatus.inProgress) return false;
     final wasAccepted = b.status == BookingStatus.accepted;
+    final previous = b.status;
 
     b.status = BookingStatus.cancelled;
     notifyListeners();
@@ -177,19 +181,25 @@ class BookingStore extends ChangeNotifier {
       });
     } catch (e) {
       debugPrint('Error cancelling booking: $e');
+      b.status = previous;
+      notifyListeners();
+      return false;
     }
 
     if (wasAccepted) {
       NotificationStore.instance.add(
         audience: NotificationAudience.technician,
+        userId: b.technicianId,
         title: 'تم إلغاء الطلب',
         body: b.issue,
       );
     }
+    return true;
   }
 
-  Future<void> rate(Booking b, int stars) async {
-    if (b.status != BookingStatus.completed) return;
+  Future<bool> rate(Booking b, int stars) async {
+    if (b.status != BookingStatus.completed) return false;
+    final previous = b.rating;
     b.rating = stars;
     notifyListeners();
 
@@ -198,8 +208,12 @@ class BookingStore extends ChangeNotifier {
         'rating': stars,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      return true;
     } catch (e) {
       debugPrint('Error rating booking: $e');
+      b.rating = previous;
+      notifyListeners();
+      return false;
     }
   }
 
@@ -278,6 +292,7 @@ class BookingStore extends ChangeNotifier {
 
     NotificationStore.instance.add(
       audience: NotificationAudience.customer,
+      userId: b.clientId,
       title: 'تم قبول طلبك وتحديد السعر',
       body: 'قبل الفني $technicianName طلبك وحدد السعر النهائي: $proposedPrice ج.م',
     );
@@ -285,7 +300,8 @@ class BookingStore extends ChangeNotifier {
   }
 
   /// رفض الطلب بواسطة الفني
-  Future<void> decline(Booking b) async {
+  Future<bool> decline(Booking b) async {
+    final previous = b.status;
     _declined.add(b.id);
     b.status = BookingStatus.rejected;
     notifyListeners();
@@ -297,21 +313,30 @@ class BookingStore extends ChangeNotifier {
       });
     } catch (e) {
       debugPrint('Error declining booking: $e');
+      _declined.remove(b.id);
+      b.status = previous;
+      notifyListeners();
+      return false;
     }
 
     NotificationStore.instance.add(
       audience: NotificationAudience.customer,
+      userId: b.clientId,
       title: 'تم رفض الطلب',
       body: 'اعتذر الفني عن قبول الطلب. يمكنك اختيار فني آخر متاح.',
     );
+    return true;
   }
 
   /// اختيار طريقة الدفع بواسطة العميل (كاش أو فيزا)
-  Future<void> setPaymentMethod(
+  /// ملحوظة: تأكيد الدفع الحقيقي (paid) لازم يتم من السيرفر عند ربط بوابة دفع.
+  Future<bool> setPaymentMethod(
     Booking b, {
     required String method,
     bool isPaid = false,
   }) async {
+    final prevMethod = b.paymentMethod;
+    final prevStatus = b.paymentStatus;
     b.paymentMethod = method;
     b.paymentStatus = isPaid ? 'paid' : 'pending';
     notifyListeners();
@@ -322,13 +347,18 @@ class BookingStore extends ChangeNotifier {
         'paymentStatus': b.paymentStatus,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      return true;
     } catch (e) {
       debugPrint('Error updating payment method: $e');
+      b.paymentMethod = prevMethod;
+      b.paymentStatus = prevStatus;
+      notifyListeners();
+      return false;
     }
   }
 
   /// تقدم مراحل العمل
-  Future<void> advance(Booking b, {int? price}) async {
+  Future<bool> advance(Booking b, {int? price}) async {
     BookingStatus nextStatus;
     String title;
     String body;
@@ -350,9 +380,11 @@ class BookingStore extends ChangeNotifier {
         body = 'يرجى تقييم الفني وسداد المبلغ المطلوب (${b.price ?? price ?? 0} ج.م)';
         break;
       default:
-        return;
+        return false;
     }
 
+    final prevStatus = b.status;
+    final prevPrice = b.price;
     b.status = nextStatus;
     if (nextStatus == BookingStatus.completed && price != null) {
       b.price = price;
@@ -370,13 +402,19 @@ class BookingStore extends ChangeNotifier {
       await _collection.doc(b.id).update(updateData);
     } catch (e) {
       debugPrint('Error advancing booking: $e');
+      b.status = prevStatus;
+      b.price = prevPrice;
+      notifyListeners();
+      return false;
     }
 
     NotificationStore.instance.add(
       audience: NotificationAudience.customer,
+      userId: b.clientId,
       title: title,
       body: body,
     );
+    return true;
   }
 
   @override

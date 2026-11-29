@@ -95,7 +95,7 @@ class AppUser {
     this.activeRole = UserRole.client,
     this.technicianSpecialty,
     this.isExpert = false,
-    this.rating = 4.8,
+    this.rating = 0,
     this.ratingCount = 0,
     this.hourlyRate = 180,
     this.bio,
@@ -200,7 +200,7 @@ class AppUser {
       technicianSpecialty:
           map['technicianSpecialty'] as String? ?? map['specialty'] as String?,
       isExpert: (map['isExpert'] as bool?) ?? false,
-      rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
+      rating: (map['rating'] as num?)?.toDouble() ?? 0,
       ratingCount: (map['ratingCount'] as num?)?.toInt() ?? 0,
       hourlyRate: (map['hourlyRate'] as num?)?.toInt() ?? 180,
       bio: map['bio'] as String?,

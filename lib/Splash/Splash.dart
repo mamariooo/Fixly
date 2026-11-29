@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../Onboarding/onboarding_screen.dart';
 import '../core/database/user_repository.dart';
+import '../admin/admin_home.dart';
 import '../core/models/app_user.dart';
+import '../core/services/auth_service.dart';
 import '../core/theme/app_colors.dart';
 import '../home/Dashboard_Technician/technician_home_screen.dart';
 import '../home/home.dart';
@@ -63,7 +65,8 @@ class _SplashScreenState extends State<SplashScreen>
           appUser = await repo
               .getUserById(user.uid)
               .timeout(const Duration(seconds: 6), onTimeout: () => null);
-        } catch (_) {
+        } catch (e) {
+          debugPrint('Splash profile load failed: $e');
           appUser = null;
         }
 
@@ -72,6 +75,12 @@ class _SplashScreenState extends State<SplashScreen>
         if (appUser == null) {
           // Profile missing → force role selection / welcome
           _go(const WelcometoFixly());
+          return;
+        }
+
+        // الأدمن (Custom Claim) يروح للوحة الأدمن مباشرة
+        if (await AuthService().isAdmin()) {
+          _go(const AdminHome());
           return;
         }
 

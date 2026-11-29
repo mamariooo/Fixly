@@ -14,7 +14,7 @@ import '../main.dart';
 import 'Dashboard_Technician/technician_home_screen.dart'
     hide kNavy, kGrey, kBg, kBorder, kBlue;
 import '../core/utils/address_dialog.dart';
-import 'Profile_pages.dart';
+import 'profile/profile_pages.dart';
 import 'notification_screen.dart';
 
 const Color _iconBg = Color(0xFFDCE9FF);

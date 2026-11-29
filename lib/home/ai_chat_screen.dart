@@ -1,3 +1,5 @@
+import '../core/utils/error_text.dart';
+import '../core/services/storage_service.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -143,6 +145,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   bool _isCreatingBooking = false;
   final Set<String> _requestedTechIds = {};
   final List<String> _attachedPhotos = [];
+  final List<Uint8List> _attachedPhotoBytes = [];
 
   final List<_ChatMessage> _messages = [];
 
@@ -202,6 +205,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     String? initialText,
   ) async {
     if (path != null) _attachedPhotos.add(path);
+    if (bytes != null) _attachedPhotoBytes.add(bytes);
 
     setState(() {
       _messages.add(
@@ -300,6 +304,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
       final bytes = await file.readAsBytes();
       _attachedPhotos.add(file.path);
+      _attachedPhotoBytes.add(bytes);
 
       setState(() {
         _messages.add(
@@ -349,6 +354,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
     setState(() => _isCreatingBooking = true);
 
     try {
+      // رفع الصور على Storage عشان الفني يقدر يشوفها (المسار المحلي مش بيشتغل عنده)
+      final photoUrls = <String>[];
+      for (final bytes in _attachedPhotoBytes) {
+        photoUrls.add(await StorageService.instance.uploadRequestPhoto(bytes));
+      }
+
       await BookingStore.instance.create(
         service: service,
         issue: issue,
@@ -360,7 +371,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         technicianPhone: tech.phone,
         aiSummary: aiSummary,
         needsExpert: needsExpert,
-        photoUrls: List<String>.from(_attachedPhotos),
+        photoUrls: photoUrls,
       );
 
       if (!mounted) return;
@@ -379,7 +390,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('فشل إرسال الطلب: $e')));
+      ).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _isCreatingBooking = false);
     }

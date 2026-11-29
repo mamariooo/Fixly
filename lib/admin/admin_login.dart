@@ -1,14 +1,12 @@
 import 'package:fixly/core/services/auth_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../core/config/admin_config.dart';
 import '../core/utils/validators.dart';
 import '../main.dart';
 import 'admin_home.dart';
 import 'admin_theme.dart';
 
-/// Admin sign in: work email + password + 6-digit two-step code.
+/// Admin sign in: work email + password. الصلاحية من Custom Claim `admin`.
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
 
@@ -19,54 +17,32 @@ class AdminLoginScreen extends StatefulWidget {
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  final _codeCtrl = TextEditingController();
-  final _codeFocus = FocusNode();
 
   bool _hidePass = true;
   String? _emailError;
   String? _passError;
-  String? _codeError;
-
-  @override
-  void initState() {
-    super.initState();
-    _codeCtrl.addListener(() => setState(() {}));
-    _codeFocus.addListener(() => setState(() {}));
-  }
 
   @override
   void dispose() {
     _emailCtrl.dispose();
     _passCtrl.dispose();
-    _codeCtrl.dispose();
-    _codeFocus.dispose();
     super.dispose();
   }
 
   Future<void> _onSignIn() async {
-    var emailError = Validators.email(_emailCtrl.text);
-    if (emailError == null && !isAdminEmail(_emailCtrl.text)) {
-      emailError = tr(
-        'This email is not authorized',
-        'هذا البريد غير مصرّح له',
-      );
-    }
+    final emailError = Validators.email(_emailCtrl.text);
     final passError = Validators.password(_passCtrl.text);
-    final codeError = _codeCtrl.text.length == 6
-        ? null
-        : tr('Enter the 6-digit code', 'أدخل الرمز المكوّن من 6 أرقام');
 
     setState(() {
       _emailError = emailError;
       _passError = passError;
-      _codeError = codeError;
     });
 
-    if (emailError != null || passError != null || codeError != null) return;
+    if (emailError != null || passError != null) return;
 
-    final AuthResult res;
+    final auth = AuthService();
     try {
-      res = await AuthService().signInWithEmailOrPhone(
+      await auth.signInWithEmailOrPhone(
         identifier: _emailCtrl.text.trim(),
         password: _passCtrl.text,
       );
@@ -79,14 +55,16 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       return;
     }
 
+    // الصلاحية بتتحدد من الـ Custom Claim "admin" على السيرفر، مش من الكلاينت.
+    final isAdmin = await auth.isAdmin();
     if (!mounted) return;
-    if (res.appUser == null || !res.appUser!.isAdmin) {
-      await AuthService().signOut();
+    if (!isAdmin) {
+      await auth.signOut();
       if (!mounted) return;
       setState(() {
         _emailError = tr(
-          'This email is not authorized',
-          'هذا البريد غير مصرّح له',
+          'This account is not authorized',
+          'هذا الحساب غير مصرّح له',
         );
       });
       return;
@@ -97,6 +75,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       MaterialPageRoute(builder: (_) => const AdminHome()),
     );
   }
+
   // ───────── pieces ─────────
 
   Widget _logoRow() {
@@ -231,76 +210,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     );
   }
 
-  Widget _otpBoxes() {
-    final text = _codeCtrl.text;
-    final focused = _codeFocus.hasFocus;
-    final active = text.length.clamp(0, 5);
-
-    return Stack(
-      children: [
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Row(
-            children: [
-              for (var i = 0; i < 6; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: AspectRatio(
-                    aspectRatio: 0.9,
-                    child: Container(
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: _codeError != null
-                              ? A.red
-                              : (focused && i == active)
-                              ? A.blue
-                              : A.inputBorder,
-                          width: (focused && i == active) ? 1.5 : 1,
-                        ),
-                        boxShadow: (focused && i == active)
-                            ? const [
-                                BoxShadow(color: A.blueTint, spreadRadius: 4),
-                              ]
-                            : null,
-                      ),
-                      child: Text(
-                        i < text.length ? text[i] : '',
-                        style: aText(20, weight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        // Invisible field that captures the typing for all six boxes.
-        Positioned.fill(
-          child: Opacity(
-            opacity: 0,
-            child: TextField(
-              controller: _codeCtrl,
-              focusNode: _codeFocus,
-              keyboardType: TextInputType.number,
-              showCursor: false,
-              enableInteractiveSelection: false,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              onChanged: (_) {
-                if (_codeError != null) setState(() => _codeError = null);
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _form() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -358,17 +267,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        _label(tr('Two-step verification code', 'رمز التحقق بخطوتين')),
-        _otpBoxes(),
-        if (_codeError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
-            child: Text(
-              _codeError!,
-              style: aText(12, weight: FontWeight.w600, color: A.red),
-            ),
-          ),
         const SizedBox(height: 24),
         SizedBox(
           height: 52,

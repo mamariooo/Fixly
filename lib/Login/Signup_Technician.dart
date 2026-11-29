@@ -1,3 +1,6 @@
+import '../core/utils/error_text.dart';
+import '../core/services/storage_service.dart';
+import 'dart:typed_data';
 import 'dart:ui' show PathMetric;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -40,6 +43,7 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
   String? _selectedSkill;
 
   String? _idPhotoName;
+  Uint8List? _idPhotoBytes;
   final ImagePicker _picker = ImagePicker();
 
   String? _nameError;
@@ -199,8 +203,11 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     try {
       final file = await _picker.pickImage(source: source, imageQuality: 80);
       if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
       setState(() {
         _idPhotoName = file.name;
+        _idPhotoBytes = bytes;
         _idError = null;
       });
     } catch (_) {
@@ -222,11 +229,6 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
         ? 'National ID photo is required'
         : null;
     final passError = Validators.password(_passCtrl.text);
-    if (await UserRepository().isPhoneTaken(_phoneCtrl.text.trim())) {
-      if (!mounted) return;
-      setState(() => _phoneError = 'This phone number is already registered');
-      return;
-    }
     setState(() {
       _nameError = nameError;
       _phoneError = phoneError;
@@ -254,6 +256,25 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
 
+    // التحقق من التليفون بعد ما كل الـ validation يعدي (عن طريق Cloud Function)
+    try {
+      if (await UserRepository().isPhoneTaken(_phoneCtrl.text.trim())) {
+        if (!mounted) return;
+        setState(() {
+          _phoneError = 'This phone number is already registered';
+          _isSubmitting = false;
+        });
+        return;
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      return;
+    }
+
     final name = _nameCtrl.text.trim();
     final phone = _phoneCtrl.text.trim();
     final email = _emailCtrl.text.trim();
@@ -272,6 +293,17 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
         specialty: skill,
       );
 
+      // رفع صورة البطاقة (مسار خاص، الأدمن بس يقراه)
+      String? idPhotoPath;
+      try {
+        final bytes = _idPhotoBytes;
+        if (bytes != null) {
+          idPhotoPath = await StorageService.instance.uploadIdPhoto(bytes);
+        }
+      } catch (e) {
+        debugPrint('ID photo upload failed: $e');
+      }
+
       await FirebaseFirestore.instance
           .collection(FirestorePaths.technicianApplications)
           .doc(authResult.firebaseUser.uid)
@@ -284,6 +316,7 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
             'years': years,
             'area': area,
             'idPhotoName': idPhoto,
+            'idPhotoPath': idPhotoPath,
             'role': 'technician',
             'status': 'pending_approval',
             'createdAt': FieldValue.serverTimestamp(),
@@ -326,7 +359,7 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('تعذر إرسال الطلب: $e')));
+      ).showSnackBar(SnackBar(content: Text(friendlyError(e))));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

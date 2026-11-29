@@ -774,7 +774,14 @@ class BookingsTab extends StatelessWidget {
                     final p = b.photoUrls[idx];
                     return ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: !kIsWeb && File(p).existsSync()
+                      child: p.startsWith('http')
+                          ? Image.network(
+                              p,
+                              width: 70,
+                              height: 70,
+                              fit: BoxFit.cover,
+                            )
+                          : !kIsWeb && File(p).existsSync()
                           ? Image.file(
                               File(p),
                               width: 70,

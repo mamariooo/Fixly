@@ -1,8 +1,8 @@
 import 'dart:convert';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_generative_ai/google_generative_ai.dart';
 
-import '../config/ai_config.dart';
 import '../models/technician_model.dart';
 
 /// نتيجة تشخيص الذكاء الاصطناعي (AI Diagnosis Result)
@@ -48,63 +48,34 @@ class FixlyAiService {
   }) async {
     final cleanText = description.trim();
 
-    // 1. إذا كان مفتاح Gemini متوفراً، نحاول الاتصال بـ Google Gemini
-    if (AiConfig.hasApiKey) {
+    // 1. Gemini عن طريق Cloud Function (المفتاح على السيرفر، مش جوه التطبيق)
+    if (FirebaseAuth.instance.currentUser != null) {
       try {
-        final model = GenerativeModel(
-          model: AiConfig.geminiModel,
-          apiKey: AiConfig.geminiApiKey,
+        // الـ Function بتقبل صور لحد ~3MB؛ الأكبر نبعت النص بس.
+        final sendImage = imageBytes != null && imageBytes.length <= 3 * 1024 * 1024;
+        final res = await FirebaseFunctions.instanceFor(region: 'us-central1')
+            .httpsCallable(
+              'diagnoseProblem',
+              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
+            )
+            .call({
+              'description': cleanText,
+              if (sendImage) 'imageBase64': base64Encode(imageBytes!),
+            });
+
+        final data = Map<String, dynamic>.from(res.data as Map);
+        return AiDiagnosisResult(
+          serviceCategory: data['serviceCategory'] ?? 'Air Conditioning',
+          issueSummary: data['issueSummary'] ?? cleanText,
+          urgency: data['urgency'] ?? 'Medium',
+          needsExpert: data['needsExpert'] == true,
+          confidence: (data['confidence'] as num?)?.toDouble() ?? 0.90,
+          safetyAdvice:
+              data['safetyAdvice'] ?? 'يرجى توخي الحذر حتى وصول الفني.',
+          technicianBrief: data['technicianBrief'] ?? cleanText,
         );
-
-        final prompt =
-            '''
-You are an expert home maintenance diagnosis assistant for Fixly app.
-Analyze this user problem: "$cleanText".
-Has image attached: ${imageBytes != null}.
-
-Respond ONLY with valid JSON in this exact structure:
-{
-  "serviceCategory": "Air Conditioning" or "Plumbing" or "Electrical" or "Appliances" or "Carpentry",
-  "issueSummary": "Short issue title in Arabic and English",
-  "urgency": "High" or "Medium" or "Low",
-  "needsExpert": true or false (true if dangerous, complex, requires specialized tools or certified master, false if simple fix),
-  "confidence": 0.85 to 0.98,
-  "safetyAdvice": "Immediate safe action for homeowner in Arabic",
-  "technicianBrief": "Technical briefing for the technician in Arabic"
-}
-''';
-
-        final contentParts = <Part>[TextPart(prompt)];
-        if (imageBytes != null) {
-          contentParts.add(DataPart('image/jpeg', imageBytes));
-        }
-
-        final response = await model.generateContent([
-          Content.multi(contentParts),
-        ]);
-
-        final responseText = response.text;
-        if (responseText != null && responseText.isNotEmpty) {
-          final jsonStart = responseText.indexOf('{');
-          final jsonEnd = responseText.lastIndexOf('}');
-          if (jsonStart != -1 && jsonEnd != -1) {
-            final jsonStr = responseText.substring(jsonStart, jsonEnd + 1);
-            final data = json.decode(jsonStr) as Map<String, dynamic>;
-
-            return AiDiagnosisResult(
-              serviceCategory: data['serviceCategory'] ?? 'Air Conditioning',
-              issueSummary: data['issueSummary'] ?? cleanText,
-              urgency: data['urgency'] ?? 'Medium',
-              needsExpert: data['needsExpert'] == true,
-              confidence: (data['confidence'] as num?)?.toDouble() ?? 0.90,
-              safetyAdvice:
-                  data['safetyAdvice'] ?? 'يرجى توخي الحذر حتى وصول الفني.',
-              technicianBrief: data['technicianBrief'] ?? cleanText,
-            );
-          }
-        }
       } catch (e) {
-        debugPrint('Gemini API call failed, falling back to local NLP: $e');
+        debugPrint('AI function failed, falling back to local NLP: $e');
       }
     }
 

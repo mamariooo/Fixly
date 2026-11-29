@@ -1,3 +1,4 @@
+import '../core/utils/error_text.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -399,7 +400,7 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isAr ? 'فشل إرسال الطلب: $e' : 'Failed to send request: $e',
+            friendlyError(e, arabic: isAr),
           ),
         ),
       );

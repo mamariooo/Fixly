@@ -1,6 +1,6 @@
 
 name: fixly
-description: "A new Flutter project."
+description: "Fixly - on-demand home maintenance app."
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -23,8 +23,8 @@ dependencies:
   firebase_auth: ^7.0.1
   google_sign_in: ^7.2.0
   cloud_firestore: ^7.1.0
-  flutter_dotenv: ^5.1.0
-  google_generative_ai: ^0.4.7
+  cloud_functions: any
+  firebase_storage: any
   shared_preferences: ^2.3.3
 
 
@@ -38,7 +38,5 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/fixly.jpeg
     - assets/images/
-    - .env
 

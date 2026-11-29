@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../Splash/welcome_to_fixly.dart';
 import '../core/services/auth_service.dart';
+import '../core/services/database_seeder.dart';
 import '../main.dart';
 import 'admin_ai_monitoring.dart';
 import 'admin_dashboard.dart';
@@ -62,6 +63,13 @@ class AdminHome extends StatefulWidget {
 class _AdminHomeState extends State<AdminHome> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   AdminPage _page = AdminPage.dashboard;
+
+  @override
+  void initState() {
+    super.initState();
+    // الـ seed بقى من الأدمن بس (الـ Rules بتمنع غيره يكتب في technicianProfiles)
+    DatabaseSeeder.instance.seedIfNeeded();
+  }
 
   void _select(AdminPage page) {
     setState(() => _page = page);

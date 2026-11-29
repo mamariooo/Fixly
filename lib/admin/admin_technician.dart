@@ -1,3 +1,4 @@
+import '../core/utils/error_text.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -115,7 +116,7 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
       if (!mounted) return;
       showAdminToast(
         context,
-        tr('Failed to update status: $e', 'حدث خطأ أثناء التحديث: $e'),
+        friendlyError(e, arabic: isAr),
       );
     } finally {
       if (mounted) {
