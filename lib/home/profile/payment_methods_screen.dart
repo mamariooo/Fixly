@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/services/profile_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/address_dialog.dart';
 import 'page_scaffold.dart';
 
 class PaymentMethodsScreen extends StatelessWidget {
@@ -69,8 +70,7 @@ class PaymentMethodsScreen extends StatelessWidget {
 
     final title = titleCtrl.text.trim();
     final last4 = last4Ctrl.text.trim();
-    titleCtrl.dispose();
-    last4Ctrl.dispose();
+    disposeLater([titleCtrl, last4Ctrl]);
 
     if (saved == true) {
       ProfileStore.instance.addCard(title, last4);

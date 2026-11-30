@@ -29,12 +29,13 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
   final AuthService _authService = AuthService();
 
   final List<String> _skills = const [
-    'AC Specialist',
-    'Electrician',
-    'Plumber',
-    'Carpenter',
-    'Painter',
-    'Appliance Repair',
+    // نفس أسماء تخصصات الـ AI والفلاتر عشان الترشيح يطابق
+    'Air Conditioning',
+    'Electrical',
+    'Plumbing',
+    'Carpentry',
+    'Painting',
+    'Appliances',
   ];
   String? _selectedSkill;
 

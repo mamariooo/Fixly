@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../database/user_repository.dart';
@@ -28,7 +29,10 @@ class AuthService {
 
   static Future<void> _ensureInitialized() async {
     if (_isInitialized) return;
-    await GoogleSignIn.instance.initialize();
+    await GoogleSignIn.instance.initialize(
+      serverClientId:
+          '998174646288-0sc6rvmk1b3qu36ln995acifec1fq7n4.apps.googleusercontent.com',
+    );
     _isInitialized = true;
   }
 
@@ -124,28 +128,38 @@ class AuthService {
 
   Future<AuthResult?> signInWithGoogle() async {
     try {
+      debugPrint('GOOGLE 1: Initializing...');
+
       await _ensureInitialized();
 
-      final GoogleSignInAccount account = await GoogleSignIn.instance
-          .authenticate();
-      final GoogleSignInAuthentication googleAuth = account.authentication;
+      debugPrint('GOOGLE 2: Opening account picker...');
+
+      final account = await GoogleSignIn.instance.authenticate();
+
+      debugPrint('GOOGLE 3: Account selected: ${account.email}');
+
+      final googleAuth = account.authentication;
+
+      debugPrint('GOOGLE 4: ID Token received: ${googleAuth.idToken != null}');
 
       if (googleAuth.idToken == null) {
-        throw FirebaseAuthException(
-          code: 'missing-id-token',
-          message:
-              'لم يتم استلام idToken من Google. تأكد من ضبط SHA-1 و Web Client ID في Firebase.',
-        );
+        throw Exception('Google ID Token is null');
       }
 
-      final OAuthCredential credential = GoogleAuthProvider.credential(
+      final credential = GoogleAuthProvider.credential(
         idToken: googleAuth.idToken,
       );
 
+      debugPrint('GOOGLE 5: Signing in with Firebase...');
+
       final userCred = await _auth.signInWithCredential(credential);
+
       final user = userCred.user!;
 
+      debugPrint('GOOGLE 6: Firebase login successful: ${user.uid}');
+
       AppUser? appUser = await _userRepo.getUserById(user.uid);
+
       if (appUser == null) {
         await _userRepo.createUserDoc(
           firebaseUser: user,
@@ -154,23 +168,23 @@ class AuthService {
           role: UserRole.client,
           isProfileComplete: true,
         );
+
         appUser = await _userRepo.getUserById(user.uid);
       } else {
         await _userRepo.updateLastLogin(user.uid);
       }
+
+      debugPrint('GOOGLE 7: Login process completed');
 
       return AuthResult(
         firebaseUser: user,
         appUser: appUser,
         needsRoleSelection: appUser == null || !appUser.isProfileComplete,
       );
-    } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled) {
-        return null;
-      }
-      throw Exception(
-        'فشل تسجيل الدخول بجوجل (${e.code}): ${e.description ?? ''}',
-      );
+    } catch (e, stackTrace) {
+      debugPrint('GOOGLE LOGIN ERROR: $e');
+      debugPrint('GOOGLE STACK TRACE: $stackTrace');
+      rethrow;
     }
   }
 

@@ -178,6 +178,21 @@ class UserRepository {
     final name = (userDoc.data() as Map?)?['fullName'] ?? 'فني Fixly';
     final phone = (userDoc.data() as Map?)?['phone'] ?? '';
 
+    // الأدمن بيقرأ الطلبات من technicianApplications فلازم نكتب هنا كمان
+    await _db.collection(FirestorePaths.technicianApplications).doc(uid).set({
+      'uid': uid,
+      'fullName': name,
+      'phone': phone,
+      'email': (userDoc.data() as Map?)?['email'] ?? '',
+      'skill': specialty,
+      'years': '',
+      'area': area ?? (userDoc.data() as Map?)?['area'] ?? 'القاهرة',
+      'idPhotoName': '',
+      'role': 'technician',
+      'status': 'pending_approval',
+      'createdAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
     await _techProfiles.doc(uid).set({
       'name': name,
       'fullName': name,

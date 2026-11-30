@@ -1,10 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fixly/core/models/booking.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/database/user_repository.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/technician_model.dart';
+import '../core/services/booking_store.dart';
 import '../core/services/database_seeder.dart';
 import '../core/services/notification_store.dart';
 import '../core/theme/app_colors.dart';
@@ -215,11 +217,46 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
           const SizedBox(height: 14),
-          const _RecentServiceCard(
-            icon: Icons.water_drop_outlined,
-            title: 'Kitchen sink leak',
-            subtitle: 'Plumbing · 28 Sep · 280 EGP',
-            status: 'Completed',
+          ListenableBuilder(
+            listenable: BookingStore.instance,
+            builder: (context, _) {
+              final past = BookingStore.instance.past;
+              if (past.isEmpty) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: _cardDecoration(),
+                  child: Text(
+                    'No past services yet',
+                    style: GoogleFonts.manrope(fontSize: 15, color: kGrey),
+                  ),
+                );
+              }
+              final b = past.first; // الأحدث (القائمة مرتبة تنازلياً)
+              const months = [
+                'Jan',
+                'Feb',
+                'Mar',
+                'Apr',
+                'May',
+                'Jun',
+                'Jul',
+                'Aug',
+                'Sep',
+                'Oct',
+                'Nov',
+                'Dec',
+              ];
+              final date =
+                  '${b.createdAt.day} ${months[b.createdAt.month - 1]}';
+              final price = b.price != null ? ' · ${b.price} EGP' : '';
+              return _RecentServiceCard(
+                icon: b.icon,
+                title: b.issue.isEmpty ? b.service : b.issue,
+                subtitle: '${b.service} · $date$price',
+                status: b.status.label,
+              );
+            },
           ),
           const SizedBox(height: 28),
           _SectionTitle(
@@ -272,6 +309,7 @@ class _HomeTabState extends State<HomeTab> {
                           MaterialPageRoute(
                             builder: (_) => NearbyTechniciansScreen(
                               initialCategory: tech.specialty,
+                              initialTechnicianId: tech.id,
                             ),
                           ),
                         );

@@ -6,12 +6,14 @@ import 'package:google_fonts/google_fonts.dart';
 import '../Login/Login.dart';
 import '../core/database/firestore_paths.dart';
 import '../core/database/user_repository.dart';
+import '../core/models/app_user.dart';
 import '../core/services/auth_service.dart';
 import '../core/services/notification_store.dart';
 import '../core/utils/validators.dart';
 import '../main.dart';
 import 'Dashboard_Technician/technician_home_screen.dart'
     hide kNavy, kGrey, kBg, kBorder, kBlue;
+import '../core/utils/address_dialog.dart';
 import 'Profile_pages.dart';
 import 'notification_screen.dart';
 
@@ -36,6 +38,8 @@ class _ProfileTabState extends State<ProfileTab> {
   String _name = 'Client';
   String _phone = '';
   bool _isTechnician = false;
+  bool _canOperateTech = false;
+  bool _techPending = false;
 
   String get _phoneDisplay {
     if (_phone.isEmpty) return 'No phone added';
@@ -82,6 +86,8 @@ class _ProfileTabState extends State<ProfileTab> {
         _phone = appUser.phone!.trim();
       }
       _isTechnician = appUser.isTechnician;
+      _canOperateTech = appUser.canOperateAsTechnician;
+      _techPending = appUser.isPendingTechnician;
     });
   }
 
@@ -226,13 +232,18 @@ class _ProfileTabState extends State<ProfileTab> {
                         isExpert: isExpert,
                         hourlyRate: r,
                       );
-                      setState(() => _isTechnician = true);
+                      setState(() {
+                        _isTechnician = true;
+                        _techPending = true;
+                        _canOperateTech = false;
+                      });
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (mounted) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const TechnicianHomeScreen(),
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'تم إرسال طلبك. هتقدر تدخل وضع الفني بعد موافقة الأدمن.',
+                            ),
                           ),
                         );
                       }
@@ -379,8 +390,7 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
     );
 
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
+    disposeLater([nameCtrl, phoneCtrl]);
   }
 
   // ---------- Pieces ----------
@@ -571,7 +581,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
           // كارت التبديل بين وضع العميل ووضع الفني (Dual Role)
           _card([
-            if (_isTechnician)
+            if (_isTechnician && _canOperateTech)
               _tile(
                 icon: Icons.swap_horiz,
                 title: 'التبديل إلى وضع الفني (استقبال الطلبات والأرباح)',
@@ -579,7 +589,19 @@ class _ProfileTabState extends State<ProfileTab> {
                 iconFg: const Color(0xFF1B4FA8),
                 titleColor: const Color(0xFF1B4FA8),
                 showDivider: false,
-                onTap: () {
+                onTap: () async {
+                  final uid = FirebaseAuth.instance.currentUser?.uid;
+                  if (uid != null) {
+                    try {
+                      await _userRepo.switchActiveRole(
+                        uid,
+                        UserRole.technician,
+                      );
+                    } catch (_) {
+                      return;
+                    }
+                  }
+                  if (!mounted) return;
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -587,6 +609,18 @@ class _ProfileTabState extends State<ProfileTab> {
                     ),
                   );
                 },
+              )
+            else if (_isTechnician)
+              _tile(
+                icon: Icons.hourglass_top,
+                title: _techPending
+                    ? 'طلب الانضمام كفني قيد المراجعة'
+                    : 'طلب الانضمام كفني غير مفعّل',
+                iconBg: const Color(0xFFFFF3D6),
+                iconFg: const Color(0xFF8A5300),
+                titleColor: const Color(0xFF8A5300),
+                showDivider: false,
+                onTap: () {},
               )
             else
               _tile(
@@ -605,12 +639,18 @@ class _ProfileTabState extends State<ProfileTab> {
             _tile(
               icon: Icons.location_on_outlined,
               title: 'Saved Locations',
-              onTap: () => _comingSoon('Saved Locations'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SavedLocationsScreen()),
+              ),
             ),
             _tile(
               icon: Icons.credit_card_outlined,
               title: 'Payment Methods',
-              onTap: () => _comingSoon('Payment Methods'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PaymentMethodsScreen()),
+              ),
             ),
             _tile(
               icon: Icons.history,
@@ -623,7 +663,10 @@ class _ProfileTabState extends State<ProfileTab> {
             _tile(
               icon: Icons.favorite_border,
               title: 'Favorites',
-              onTap: () => _comingSoon('favorite_border'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+              ),
               showDivider: false,
             ),
           ]),

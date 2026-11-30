@@ -8,6 +8,7 @@ import '../../Login/Login.dart';
 import '../home.dart';
 import '../../core/database/firestore_paths.dart';
 import '../../core/database/user_repository.dart';
+import '../../core/models/app_user.dart';
 import '../../core/services/auth_service.dart';
 
 const Color kProfileNavy = Color(0xFF1C3358);
@@ -294,7 +295,14 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                 title: 'التبديل إلى وضع العميل',
                 subtitle: 'استخدم Fixly كعميل لطلب فنيين وصيانة منزلك',
                 iconColor: const Color(0xFF1B4FA8),
-                onTap: () {
+                onTap: () async {
+                  final uid = FirebaseAuth.instance.currentUser?.uid;
+                  if (uid != null) {
+                    try {
+                      await _userRepo.switchActiveRole(uid, UserRole.client);
+                    } catch (_) {}
+                  }
+                  if (!context.mounted) return;
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (_) => const HomeScreen()),

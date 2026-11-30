@@ -127,11 +127,19 @@ class DatabaseSeeder {
     try {
       final snap = await FirebaseFirestore.instance
           .collection(FirestorePaths.technicianProfiles)
-          .limit(30)
+          .limit(100)
           .get();
 
       if (snap.docs.isNotEmpty) {
-        return snap.docs
+        // نعرض فقط الفنيين المعتمدين والمتاحين (الـ seed القديم بدون status)
+        final visible = snap.docs.where((d) {
+          final data = d.data();
+          final status = data['status'] as String?;
+          final approved =
+              status == null || status == 'active' || status == 'approved';
+          return approved && (data['isAvailable'] as bool? ?? true);
+        });
+        return visible
             .map((d) => TechnicianModel.fromMap(d.data(), d.id))
             .toList();
       }

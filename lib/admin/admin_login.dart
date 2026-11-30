@@ -64,13 +64,25 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
     if (emailError != null || passError != null || codeError != null) return;
 
-    final res = await AuthService().signInWithEmailOrPhone(
-      identifier: _emailCtrl.text.trim(),
-      password: _passCtrl.text,
-    );
+    final AuthResult res;
+    try {
+      res = await AuthService().signInWithEmailOrPhone(
+        identifier: _emailCtrl.text.trim(),
+        password: _passCtrl.text,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _passError = tr('Sign-in failed. Check your credentials.',
+            'فشل تسجيل الدخول. تأكد من البيانات.');
+      });
+      return;
+    }
 
     if (!mounted) return;
     if (res.appUser == null || !res.appUser!.isAdmin) {
+      await AuthService().signOut();
+      if (!mounted) return;
       setState(() {
         _emailError = tr(
           'This email is not authorized',

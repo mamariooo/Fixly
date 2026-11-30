@@ -10,6 +10,8 @@ import 'notification_store.dart';
 class BookingStore extends ChangeNotifier {
   BookingStore._() {
     startListening();
+    // أعد الاشتراك عند تغيّر المستخدم (تسجيل دخول / خروج)
+    _authSub = _auth.authStateChanges().listen((_) => startListening());
   }
 
   static final BookingStore instance = BookingStore._();
@@ -19,34 +21,58 @@ class BookingStore extends ChangeNotifier {
 
   List<Booking> _items = [];
   final Set<String> _declined = {};
-  StreamSubscription? _sub;
+  StreamSubscription? _clientSub;
+  StreamSubscription? _techSub;
+  StreamSubscription? _authSub;
+  final Map<String, Booking> _asClient = {};
+  final Map<String, Booking> _asTech = {};
 
   CollectionReference get _collection =>
       _db.collection(FirestorePaths.serviceRequests);
 
+  /// نسمع فقط على طلبات المستخدم الحالي (كعميل أو كفني) بدل كل الـ collection.
   void startListening() {
-    _sub?.cancel();
-    try {
-      _sub = _collection
-          .orderBy('createdAt', descending: true)
-          .snapshots()
-          .listen(
-        (snap) {
-          _items = snap.docs
-              .map(
-                (doc) =>
-                    Booking.fromMap(doc.data() as Map<String, dynamic>, doc.id),
-              )
-              .toList();
-          notifyListeners();
-        },
-        onError: (e) {
-          debugPrint('BookingStore listening error (offline fallback): $e');
-        },
-      );
-    } catch (e) {
-      debugPrint('BookingStore startListening failed: $e');
-    }
+    _clientSub?.cancel();
+    _techSub?.cancel();
+    _asClient.clear();
+    _asTech.clear();
+    _items = [];
+    notifyListeners();
+
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
+    _clientSub = _listenTo('clientId', uid, _asClient);
+    _techSub = _listenTo('technicianId', uid, _asTech);
+  }
+
+  StreamSubscription _listenTo(
+    String field,
+    String uid,
+    Map<String, Booking> target,
+  ) {
+    return _collection.where(field, isEqualTo: uid).snapshots().listen(
+      (snap) {
+        target
+          ..clear()
+          ..addEntries(
+            snap.docs.map(
+              (d) => MapEntry(
+                d.id,
+                Booking.fromMap(d.data() as Map<String, dynamic>, d.id),
+              ),
+            ),
+          );
+        _rebuild();
+      },
+      onError: (e) => debugPrint('BookingStore listen error ($field): $e'),
+    );
+  }
+
+  void _rebuild() {
+    final merged = <String, Booking>{..._asTech, ..._asClient};
+    _items = merged.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    notifyListeners();
   }
 
   // ---------- للعميل ----------
@@ -121,7 +147,11 @@ class BookingStore extends ChangeNotifier {
       data['createdAt'] = FieldValue.serverTimestamp();
       await docRef.set(data);
     } catch (e) {
-      debugPrint('Failed to save booking to Firestore (offline demo): $e');
+      // لا نخفي الفشل: الطلب لم يصل للفني فيجب أن يعرف العميل.
+      debugPrint('Failed to save booking to Firestore: $e');
+      _items.remove(booking);
+      notifyListeners();
+      rethrow;
     }
 
     NotificationStore.instance.add(
@@ -179,70 +209,89 @@ class BookingStore extends ChangeNotifier {
         (b) =>
             b.status == BookingStatus.pending &&
             !_declined.contains(b.id) &&
-            (b.technicianId == null ||
-                _auth.currentUser == null ||
-                b.technicianId == _auth.currentUser?.uid),
+            b.technicianId != null &&
+            b.technicianId == _auth.currentUser?.uid,
       )
       .toList();
 
   List<Booking> get technicianJobs => _items
       .where(
         (b) =>
-            b.status == BookingStatus.accepted ||
-            b.status == BookingStatus.onTheWay ||
-            b.status == BookingStatus.inProgress,
+            b.technicianId != null &&
+            b.technicianId == _auth.currentUser?.uid &&
+            (b.status == BookingStatus.accepted ||
+                b.status == BookingStatus.onTheWay ||
+                b.status == BookingStatus.inProgress),
       )
       .toList();
 
-  List<Booking> get completedJobs =>
-      _items.where((b) => b.status == BookingStatus.completed).toList();
+  List<Booking> get completedJobs => _items
+      .where(
+        (b) =>
+            b.technicianId != null &&
+            b.technicianId == _auth.currentUser?.uid &&
+            b.status == BookingStatus.completed,
+      )
+      .toList();
 
   /// قبول الطلب بواسطة الفني وتحديد السعر النهائي
-  Future<void> accept(
+  /// يرجع false لو الطلب لم يعد pending (اتلغى أو اتقبل) أو فشل الاتصال.
+  Future<bool> accept(
     Booking b, {
     required int proposedPrice,
-    String technicianName = 'أحمد حسن',
+    String technicianName = 'فني Fixly',
     String? technicianPhone,
   }) async {
     final techUid = _auth.currentUser?.uid;
+    if (techUid == null) return false;
+
+    try {
+      await _db.runTransaction((tx) async {
+        final ref = _collection.doc(b.id);
+        final snap = await tx.get(ref);
+        final data = snap.data() as Map<String, dynamic>?;
+        if (data == null || data['status'] != BookingStatus.pending.name) {
+          throw StateError('booking-not-pending');
+        }
+        tx.update(ref, {
+          'status': BookingStatus.accepted.name,
+          'technicianId': techUid,
+          'technicianName': technicianName,
+          'technicianPhone': technicianPhone ?? b.technicianPhone,
+          'proposedPrice': proposedPrice,
+          'price': proposedPrice,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      debugPrint('Error accepting booking: $e');
+      return false;
+    }
 
     b.status = BookingStatus.accepted;
     b.proposedPrice = proposedPrice;
     b.price = proposedPrice;
-    b.technicianId = techUid ?? b.technicianId;
+    b.technicianId = techUid;
     b.technicianName = technicianName;
     if (technicianPhone != null) b.technicianPhone = technicianPhone;
     notifyListeners();
-
-    try {
-      await _collection.doc(b.id).update({
-        'status': BookingStatus.accepted.name,
-        'technicianId': techUid ?? b.technicianId,
-        'technicianName': technicianName,
-        'technicianPhone': technicianPhone ?? b.technicianPhone,
-        'proposedPrice': proposedPrice,
-        'price': proposedPrice,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      debugPrint('Error accepting booking: $e');
-    }
 
     NotificationStore.instance.add(
       audience: NotificationAudience.customer,
       title: 'تم قبول طلبك وتحديد السعر',
       body: 'قبل الفني $technicianName طلبك وحدد السعر النهائي: $proposedPrice ج.م',
     );
+    return true;
   }
 
   /// رفض الطلب بواسطة الفني
-  void decline(Booking b) {
+  Future<void> decline(Booking b) async {
     _declined.add(b.id);
     b.status = BookingStatus.rejected;
     notifyListeners();
 
     try {
-      _collection.doc(b.id).update({
+      await _collection.doc(b.id).update({
         'status': BookingStatus.rejected.name,
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -332,7 +381,9 @@ class BookingStore extends ChangeNotifier {
 
   @override
   void dispose() {
-    _sub?.cancel();
+    _clientSub?.cancel();
+    _techSub?.cancel();
+    _authSub?.cancel();
     super.dispose();
   }
 }

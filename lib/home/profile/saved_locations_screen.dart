@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/services/profile_store.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/address_dialog.dart';
 import 'page_scaffold.dart';
 
 class SavedLocationsScreen extends StatelessWidget {
@@ -77,7 +78,7 @@ class SavedLocationsScreen extends StatelessWidget {
     );
 
     final text = addressCtrl.text.trim();
-    addressCtrl.dispose();
+    disposeLater([addressCtrl]);
 
     if (saved != true) return;
     if (existing == null) {

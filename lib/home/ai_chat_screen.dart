@@ -10,6 +10,7 @@ import '../core/services/database_seeder.dart';
 import '../core/services/fixly_ai_service.dart';
 import '../core/services/profile_store.dart';
 import '../core/theme/app_colors.dart';
+import '../core/utils/address_dialog.dart';
 import '../main.dart';
 import 'BookingsTab.dart';
 
@@ -323,46 +324,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
   }
 
-  Future<String?> _askAddress() async {
-    final ctrl = TextEditingController();
-    String? error;
-
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('أين موقع المشكلة؟'),
-          content: TextField(
-            controller: ctrl,
-            maxLines: 2,
-            decoration: InputDecoration(
-              hintText: 'الشارع، رقم العمارة، الطابق، والمنطقة',
-              errorText: error,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            TextButton(
-              onPressed: () {
-                final t = ctrl.text.trim();
-                if (t.length < 5) {
-                  setLocal(() => error = 'يرجى كتابة عنوان واضح وكامل');
-                  return;
-                }
-                Navigator.pop(ctx, t);
-              },
-              child: const Text('متابعة'),
-            ),
-          ],
-        ),
-      ),
-    );
-    ctrl.dispose();
-    return result;
-  }
+  Future<String?> _askAddress() => askAddress(context);
 
   /// إرسال الطلب للفني بالصور وملخص الـ AI
   Future<void> _sendJobToTechnician({

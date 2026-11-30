@@ -14,6 +14,7 @@ import '../../core/services/notification_store.dart';
 import '../home.dart';
 import '../notification_screen.dart';
 import 'Earnings.dart';
+import '../../core/utils/address_dialog.dart';
 import 'History.dart';
 import 'Profile.dart';
 
@@ -42,7 +43,7 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
   int tabIndex = 0;
   Timer? timer;
 
-  String _techName = 'أحمد حسن';
+  String _techName = 'فني Fixly';
   String _techArea = 'مدينة نصر، القاهرة';
 
   @override
@@ -95,6 +96,14 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
           .doc(uid)
           .set({
             'isOnline': value,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      // العملاء بيقرأوا isAvailable من technicianProfiles
+      await FirebaseFirestore.instance
+          .collection(FirestorePaths.technicianProfiles)
+          .doc(uid)
+          .set({
+            'isAvailable': value,
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
     } catch (_) {}
@@ -295,12 +304,20 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
 
     if (confirmed == true) {
       final price = int.tryParse(priceCtrl.text.trim()) ?? 250;
-      await BookingStore.instance.accept(
+      final ok = await BookingStore.instance.accept(
         req,
         proposedPrice: price,
         technicianName: _techName,
       );
       if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر قبول الطلب: ربما تم إلغاؤه أو حدث خطأ بالاتصال'),
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('تم قبول الطلب وتحديد السعر النهائي: $price ج.م'),
@@ -728,7 +745,7 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
       ),
     );
 
-    ctrl.dispose();
+    disposeLater([ctrl]);
     if (price == null) return;
     await BookingStore.instance.advance(job, price: price);
 

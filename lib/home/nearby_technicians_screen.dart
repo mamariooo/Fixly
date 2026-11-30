@@ -2,20 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/models/technician_model.dart';
+import '../core/services/booking_store.dart';
 import '../core/services/database_seeder.dart';
+import '../core/services/profile_store.dart';
 import '../core/theme/app_colors.dart';
+import '../core/utils/address_dialog.dart';
 import '../main.dart';
-import 'ai_chat_screen.dart';
 
 class NearbyTechniciansScreen extends StatefulWidget {
   const NearbyTechniciansScreen({
     super.key,
     this.initialCategory,
     this.problemDiagnosis,
+    this.initialTechnicianId,
   });
 
   final String? initialCategory;
   final String? problemDiagnosis;
+
+  /// لو اتحدد، بيفتح بروفايل الفني ده مباشرة بعد التحميل.
+  final String? initialTechnicianId;
 
   @override
   State<NearbyTechniciansScreen> createState() =>
@@ -27,6 +33,7 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
   bool _isLoading = true;
   String _selectedCategory = 'All';
   String _sortBy = 'ai'; // 'ai', 'distance', 'rating', 'expert'
+  bool _isSending = false;
 
   final List<(String, String)> _categories = [
     ('All', 'الكل'),
@@ -53,6 +60,18 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
       _allTechnicians = list;
       _isLoading = false;
     });
+
+    final id = widget.initialTechnicianId;
+    if (id != null) {
+      for (final t in list) {
+        if (t.id == id) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _showTechnicianDetails(t);
+          });
+          break;
+        }
+      }
+    }
   }
 
   List<TechnicianModel> get _filteredTechnicians {
@@ -119,7 +138,11 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                     radius: 36,
                     backgroundColor: const Color(0xFFDCE9FF),
                     child: Text(
-                      tech.name.split(' ').map((p) => p.isNotEmpty ? p[0] : '').take(2).join(),
+                      tech.name
+                          .split(' ')
+                          .map((p) => p.isNotEmpty ? p[0] : '')
+                          .take(2)
+                          .join(),
                       style: GoogleFonts.manrope(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
@@ -164,7 +187,11 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            const Icon(Icons.star, color: Color(0xFFF5B301), size: 18),
+                            const Icon(
+                              Icons.star,
+                              color: Color(0xFFF5B301),
+                              size: 18,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               '${tech.rating} (${tech.ratingCount} ${isAr ? 'تقييم' : 'reviews'})',
@@ -205,7 +232,9 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isAr ? 'ترشيح الذكاء الاصطناعي (${tech.matchPercentage}% توافق)' : 'AI Recommendation (${tech.matchPercentage}% match)',
+                            isAr
+                                ? 'ترشيح الذكاء الاصطناعي (${tech.matchPercentage}% توافق)'
+                                : 'AI Recommendation (${tech.matchPercentage}% match)',
                             style: GoogleFonts.manrope(
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
@@ -217,8 +246,8 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                             tech.matchReason.isNotEmpty
                                 ? tech.matchReason
                                 : (isAr
-                                    ? 'فني موثوق وقريب من موقعك وحاصل على أعلى التقييمات.'
-                                    : 'Top-rated nearby certified technician.'),
+                                      ? 'فني موثوق وقريب من موقعك وحاصل على أعلى التقييمات.'
+                                      : 'Top-rated nearby certified technician.'),
                             style: GoogleFonts.manrope(
                               fontSize: 13,
                               color: const Color(0xFF1C3358),
@@ -243,8 +272,14 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
               Text(
                 tech.bio.isNotEmpty
                     ? tech.bio
-                    : (isAr ? 'فني معتمد ذو خبرة وكفاءة عالية.' : 'Experienced certified specialist.'),
-                style: GoogleFonts.manrope(fontSize: 14, height: 1.4, color: kGrey),
+                    : (isAr
+                          ? 'فني معتمد ذو خبرة وكفاءة عالية.'
+                          : 'Experienced certified specialist.'),
+                style: GoogleFonts.manrope(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: kGrey,
+                ),
               ),
               const SizedBox(height: 16),
               Row(
@@ -320,17 +355,57 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
     );
   }
 
-  void _requestThisTechnician(TechnicianModel tech) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AiChatScreen(
-          preSelectedTechnician: tech,
-          initialMessage: widget.problemDiagnosis ??
-              'أحتاج فني ${tech.specialty} لفحص مشكلة لدي.',
+  /// إرسال الطلب مباشرة للفني المختار (من غير المساعد الذكي).
+  Future<void> _requestThisTechnician(TechnicianModel tech) async {
+    if (_isSending) return;
+    final isAr = appLocale.value.languageCode == 'ar';
+    final profile = ProfileStore.instance;
+
+    String? address = profile.defaultAddress?.address;
+    if (address == null) {
+      address = await askAddress(context);
+      if (address == null || !mounted) return;
+      profile.addAddress('المنزل', address);
+    }
+
+    setState(() => _isSending = true);
+    try {
+      await BookingStore.instance.create(
+        service: tech.specialty,
+        issue:
+            widget.problemDiagnosis ??
+            (isAr
+                ? 'طلب خدمة ${tech.specialty}'
+                : 'Service request: ${tech.specialty}'),
+        urgency: 'Medium',
+        address: address,
+        paymentMethod: 'كاش أو فيزا',
+        technicianId: tech.id,
+        technicianName: tech.name,
+        technicianPhone: tech.phone,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isAr
+                ? 'تم إرسال الطلب إلى ${tech.name}'
+                : 'Request sent to ${tech.name}',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isAr ? 'فشل إرسال الطلب: $e' : 'Failed to send request: $e',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   Widget _buildFilterChip(String key, String label) {
@@ -347,13 +422,8 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
         ),
         selectedColor: kNavy,
         backgroundColor: Colors.white,
-        side: BorderSide(
-          color: selected ? kNavy : kBorder,
-          width: 1,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        side: BorderSide(color: selected ? kNavy : kBorder, width: 1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onSelected: (val) {
           setState(() => _selectedCategory = key);
         },
@@ -438,13 +508,29 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildSortButton('ai', isAr ? 'ترشيح AI' : 'AI Match', Icons.auto_awesome),
+                  _buildSortButton(
+                    'ai',
+                    isAr ? 'ترشيح AI' : 'AI Match',
+                    Icons.auto_awesome,
+                  ),
                   const SizedBox(width: 6),
-                  _buildSortButton('distance', isAr ? 'الأقرب مسافة' : 'Closest', Icons.near_me_outlined),
+                  _buildSortButton(
+                    'distance',
+                    isAr ? 'الأقرب مسافة' : 'Closest',
+                    Icons.near_me_outlined,
+                  ),
                   const SizedBox(width: 6),
-                  _buildSortButton('rating', isAr ? 'الأعلى تقييماً' : 'Top Rated', Icons.star_border),
+                  _buildSortButton(
+                    'rating',
+                    isAr ? 'الأعلى تقييماً' : 'Top Rated',
+                    Icons.star_border,
+                  ),
                   const SizedBox(width: 6),
-                  _buildSortButton('expert', isAr ? 'خبراء فقط' : 'Experts Only', Icons.workspace_premium_outlined),
+                  _buildSortButton(
+                    'expert',
+                    isAr ? 'خبراء فقط' : 'Experts Only',
+                    Icons.workspace_premium_outlined,
+                  ),
                 ],
               ),
             ),
@@ -456,26 +542,28 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: kNavy))
                 : technicians.isEmpty
-                    ? Center(
-                        child: Text(
-                          isAr ? 'لا يوجد فنيون في هذا التخصص حالياً' : 'No technicians found for this filter',
-                          style: GoogleFonts.manrope(fontSize: 16, color: kGrey),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: technicians.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 14),
-                        itemBuilder: (context, i) {
-                          final tech = technicians[i];
-                          return _TechnicianItemCard(
-                            tech: tech,
-                            isAr: isAr,
-                            onTap: () => _showTechnicianDetails(tech),
-                            onRequest: () => _requestThisTechnician(tech),
-                          );
-                        },
-                      ),
+                ? Center(
+                    child: Text(
+                      isAr
+                          ? 'لا يوجد فنيون في هذا التخصص حالياً'
+                          : 'No technicians found for this filter',
+                      style: GoogleFonts.manrope(fontSize: 16, color: kGrey),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: technicians.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 14),
+                    itemBuilder: (context, i) {
+                      final tech = technicians[i];
+                      return _TechnicianItemCard(
+                        tech: tech,
+                        isAr: isAr,
+                        onTap: () => _showTechnicianDetails(tech),
+                        onRequest: () => _requestThisTechnician(tech),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -525,7 +613,11 @@ class _TechnicianItemCard extends StatelessWidget {
                   radius: 28,
                   backgroundColor: const Color(0xFFDCE9FF),
                   child: Text(
-                    tech.name.split(' ').map((p) => p.isNotEmpty ? p[0] : '').take(2).join(),
+                    tech.name
+                        .split(' ')
+                        .map((p) => p.isNotEmpty ? p[0] : '')
+                        .take(2)
+                        .join(),
                     style: GoogleFonts.manrope(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -559,7 +651,10 @@ class _TechnicianItemCard extends StatelessWidget {
                           if (tech.isExpert) ...[
                             const SizedBox(width: 6),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFFFF3D6),
                                 borderRadius: BorderRadius.circular(6),
@@ -579,15 +674,16 @@ class _TechnicianItemCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '${tech.specialty} · ${tech.area}',
-                        style: GoogleFonts.manrope(
-                          fontSize: 13,
-                          color: kGrey,
-                        ),
+                        style: GoogleFonts.manrope(fontSize: 13, color: kGrey),
                       ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
-                          const Icon(Icons.star, color: Color(0xFFF5B301), size: 16),
+                          const Icon(
+                            Icons.star,
+                            color: Color(0xFFF5B301),
+                            size: 16,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             '${tech.rating}',
@@ -599,10 +695,17 @@ class _TechnicianItemCard extends StatelessWidget {
                           ),
                           Text(
                             ' (${tech.ratingCount})',
-                            style: GoogleFonts.manrope(fontSize: 12, color: kGrey),
+                            style: GoogleFonts.manrope(
+                              fontSize: 12,
+                              color: kGrey,
+                            ),
                           ),
                           const SizedBox(width: 12),
-                          const Icon(Icons.near_me_outlined, color: kGrey, size: 15),
+                          const Icon(
+                            Icons.near_me_outlined,
+                            color: kGrey,
+                            size: 15,
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             '${tech.distanceKm} ${isAr ? 'كم' : 'km'}',
@@ -619,7 +722,10 @@ class _TechnicianItemCard extends StatelessWidget {
                 ),
                 // نسبة توافق الـ AI
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEEF6FF),
                     borderRadius: BorderRadius.circular(14),
@@ -640,7 +746,10 @@ class _TechnicianItemCard extends StatelessWidget {
             if (tech.matchReason.isNotEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF7F9FC),
                   borderRadius: BorderRadius.circular(10),

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/database/user_repository.dart';
 import '../core/services/auth_service.dart';
-import '../core/services/technician_application_store.dart';
+import '../core/models/app_user.dart';
 import '../core/theme/app_colors.dart';
 import '../core/utils/forgot_password.dart';
 import '../core/utils/validators.dart';
@@ -35,23 +35,12 @@ class _TechnicianLoginScreenState extends State<TechnicianLoginScreen> {
     final emailError = Validators.emailOrPhone(_emailCtrl.text);
     final passError = Validators.password(_passCtrl.text);
 
-    String? gateError;
-    final id = _emailCtrl.text.trim();
-    if (emailError == null && !id.contains('@')) {
-      final app = TechnicianApplicationStore.instance.findByPhone(id);
-      if (app != null && app.status != ApplicationStatus.approved) {
-        gateError = app.status == ApplicationStatus.pending
-            ? 'Your application is still under review'
-            : 'Your application was not approved';
-      }
-    }
-
     setState(() {
-      _emailError = emailError ?? gateError;
+      _emailError = emailError;
       _passError = passError;
     });
 
-    if (emailError != null || passError != null || gateError != null) return;
+    if (emailError != null || passError != null) return;
     if (_isLoading) return;
 
     setState(() => _isLoading = true);
@@ -65,14 +54,32 @@ class _TechnicianLoginScreenState extends State<TechnicianLoginScreen> {
       if (!mounted) return;
 
       final appUser = result.appUser;
-      if (appUser != null && !appUser.isTechnician) {
-        // تفعيل دور الفني تلقائياً لدعم الدور المزدوج (عميل وفني في نفس الوقت)
-        await UserRepository().enableTechnicianRole(
-          appUser.uid,
-          specialty: 'صيانة عامة',
-          isExpert: false,
-        );
+
+      // لازم الحساب يكون فني ومعتمد من الأدمن قبل دخول لوحة الفني
+      String? blockMsg;
+      if (appUser == null || !appUser.isTechnician) {
+        blockMsg =
+            'هذا الحساب غير مسجل كفني. سجّل كفني من (Sign up) أو انضم من بروفايلك.';
+      } else if (appUser.accountStatus == AccountStatus.pendingApproval) {
+        blockMsg = 'طلبك لسه تحت المراجعة. هيوصلك إشعار بعد موافقة الأدمن.';
+      } else if (appUser.accountStatus == AccountStatus.rejected) {
+        blockMsg = 'تم رفض طلب الانضمام كفني.';
+      } else if (appUser.accountStatus == AccountStatus.suspended) {
+        blockMsg = 'تم إيقاف هذا الحساب. تواصل مع الدعم.';
       }
+      if (blockMsg != null) {
+        await _authService.signOut();
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(blockMsg)));
+        return;
+      }
+
+      await UserRepository().switchActiveRole(
+        appUser!.uid,
+        UserRole.technician,
+      );
 
       if (!mounted) return;
       Navigator.pushReplacement(
