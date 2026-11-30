@@ -30,7 +30,6 @@ Future<void> main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
-    // Google Sign-In بيتعمله initialize مرة واحدة جوه AuthService
   } catch (e) {
     debugPrint('Firebase init notice: $e');
   }
@@ -54,7 +53,6 @@ class MyApp extends StatelessWidget {
           locale: locale,
           supportedLocales: const [Locale('ar'), Locale('en')],
 
-          // إعدادات الترجمة الداخلية في Flutter
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
@@ -76,13 +74,11 @@ class MyApp extends StatelessWidget {
             );
           },
 
-          // نقطة البداية
           home: const FixlyApp(),
 
-          // مسارات التطبيق (End Points) المخصصة
           routes: {
             '/admin': (context) =>
-                const AdminLoginScreen(), // Endpoint خاص بالأدمن
+                const AdminLoginScreen(),
             '/home': (context) => const HomeScreen(),
             '/technician': (context) => const TechnicianHomeScreen(),
             '/nearby': (context) => const NearbyTechniciansScreen(),

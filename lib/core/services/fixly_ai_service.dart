@@ -5,16 +5,15 @@ import 'package:flutter/foundation.dart';
 
 import '../models/technician_model.dart';
 
-/// نتيجة تشخيص الذكاء الاصطناعي (AI Diagnosis Result)
 class AiDiagnosisResult {
   final String
-  serviceCategory; // Air Conditioning, Plumbing, Electrical, Appliances, Carpentry, Other
-  final String issueSummary; // ملخص المشكلة
+  serviceCategory;
+  final String issueSummary;
   final String urgency; // High, Medium, Low
-  final bool needsExpert; // هل تتطلب المشكلة خبيراً معتمداً أم أي فني عادي؟
-  final double confidence; // نسبة الدقة (0.0 إلى 1.0)
-  final String safetyAdvice; // نصيحة أمان سريعة للعميل
-  final String technicianBrief; // تقرير فني مجهز لإرساله للفني مع الصور
+  final bool needsExpert;
+  final double confidence;
+  final String safetyAdvice;
+  final String technicianBrief;
 
   const AiDiagnosisResult({
     required this.serviceCategory,
@@ -31,27 +30,18 @@ class AiDiagnosisResult {
   }
 }
 
-/// خدمة الذكاء الاصطناعي (Fixly AI Engine)
-///
-/// تعمل بنظام ثنائي ذكي:
-/// 1. تجربة Gemini 1.5 Flash (Free Tier) إن توفر API Key.
-/// 2. المحرك الداخلي (NLP Rule & Heuristic Engine) فائق السرعة وبدون إنترنت
-///    يدعم اللهجة المصرية والفصحى والإنجليزية بدقة متناهية.
 class FixlyAiService {
   FixlyAiService._();
   static final FixlyAiService instance = FixlyAiService._();
 
-  /// تشخيص المشكلة وتحليل الصور بالذكاء الاصطناعي
   Future<AiDiagnosisResult> diagnoseProblem({
     required String description,
     Uint8List? imageBytes,
   }) async {
     final cleanText = description.trim();
 
-    // 1. Gemini عن طريق Cloud Function (المفتاح على السيرفر، مش جوه التطبيق)
     if (FirebaseAuth.instance.currentUser != null) {
       try {
-        // الـ Function بتقبل صور لحد ~3MB؛ الأكبر نبعت النص بس.
         final sendImage = imageBytes != null && imageBytes.length <= 3 * 1024 * 1024;
         final res = await FirebaseFunctions.instanceFor(region: 'us-central1')
             .httpsCallable(
@@ -79,11 +69,9 @@ class FixlyAiService {
       }
     }
 
-    // 2. المحرك المحلي الذكي (Heuristic Engine) - مجاني وفوري 100%
     return analyzeWithHeuristics(cleanText, hasImage: imageBytes != null);
   }
 
-  /// المحرك المحلي لتحليل النصوص والأعطال (عربي + إنجليزي)
   static AiDiagnosisResult analyzeWithHeuristics(
     String text, {
     bool hasImage = false,
@@ -92,7 +80,6 @@ class FixlyAiService {
 
     bool has(List<String> words) => words.any(t.contains);
 
-    // 1. طوارئ وسلامة حرجة (Emergency)
     if (has([
       'غاز',
       'gas',
@@ -110,7 +97,7 @@ class FixlyAiService {
         serviceCategory: 'Electrical',
         issueSummary: 'طوارئ: عطل كهربائي / أمان حرج (Urgent Safety Alert)',
         urgency: 'High',
-        needsExpert: true, // تتطلب خبيراً فورياً
+        needsExpert: true,
         confidence: 0.96,
         safetyAdvice:
             'افصل القاطع الكهربائي العمومي أو محبس الغاز فوراً وابتعد عن المصدر لحين وصول الفني.',
@@ -119,7 +106,6 @@ class FixlyAiService {
       );
     }
 
-    // 2. تكييف وتبريد (Air Conditioning)
     if (has([
       'تكييف',
       'ac',
@@ -132,7 +118,6 @@ class FixlyAiService {
       'cooling',
       'air condition',
     ])) {
-      // هل يحتاج خبير؟ (أعطال الكومبريسور وتسريب الفريون والشحنات تحتاج خبيراً)
       final isComplexAc = has([
         'كومبريسور',
         'كمبروسر',
@@ -149,7 +134,7 @@ class FixlyAiService {
             ? 'عطل في دورة التبريد / الكومبريسور (Compressor / Freon Issue)'
             : 'ضعف تبريد وتنظيف فلاتر (AC Maintenance & Airflow)',
         urgency: isComplexAc ? 'High' : 'Medium',
-        needsExpert: isComplexAc, // يحتاج خبير إذا كان كومبريسور أو فريون
+        needsExpert: isComplexAc,
         confidence: hasImage ? 0.94 : 0.89,
         safetyAdvice:
             'يُفضل إيقاف تشغيل التكييف لحماية المحرك من الاحتراق في حالة انخفاض التبريد المفاجئ.',
@@ -159,7 +144,6 @@ class FixlyAiService {
       );
     }
 
-    // 3. سباكة ومياه (Plumbing)
     if (has([
       'سباك',
       'سباكة',
@@ -191,7 +175,7 @@ class FixlyAiService {
             ? 'كسر أو تسريب داخلي بشبكة المياه (Severe Pipe Leak)'
             : 'صيانة تسريب سطحي أو خلاط مياه (Minor Leak / Faucet Fix)',
         urgency: isComplexPlumb ? 'High' : 'Medium',
-        needsExpert: isComplexPlumb, // لو تسريب داخلي يحتاج خبير بأجهزة كشف
+        needsExpert: isComplexPlumb,
         confidence: hasImage ? 0.92 : 0.86,
         safetyAdvice:
             'أغلق محبس المياه العمومي الخاص بالشقة فوراً لتجنب غمر الأرضيات.',
@@ -201,7 +185,6 @@ class FixlyAiService {
       );
     }
 
-    // 4. كهرباء (Electrical)
     if (has([
       'كهربا',
       'كهرباء',
@@ -244,7 +227,6 @@ class FixlyAiService {
       );
     }
 
-    // 5. أجهزة منزلية (Appliances)
     if (has([
       'غسالة',
       'ثلاجة',
@@ -280,7 +262,6 @@ class FixlyAiService {
       );
     }
 
-    // 6. نجارة (Carpentry)
     if (has([
       'نجار',
       'باب',
@@ -299,7 +280,7 @@ class FixlyAiService {
         serviceCategory: 'Carpentry',
         issueSummary: 'أعمال نجارة وأبواب وأقفال (Door / Furniture Repair)',
         urgency: 'Low',
-        needsExpert: false, // معظم أعمال النجارة الخفيفة تناسب أي فني
+        needsExpert: false,
         confidence: 0.85,
         safetyAdvice:
             'تأكد من عدم ترك الباب مفتوحاً واستخدم القفل الاحتياطي إن وجد.',
@@ -308,7 +289,6 @@ class FixlyAiService {
       );
     }
 
-    // افتراضي عام
     return AiDiagnosisResult(
       serviceCategory: 'General',
       issueSummary: text.isNotEmpty
@@ -323,12 +303,7 @@ class FixlyAiService {
     );
   }
 
-  /// خوارزمية ترشيح الفني المناسب وترتيبهم بالذكاء الاصطناعي
-  ///
-  /// تعتمد على:
-  /// 1. مدى تعقيد المشكلة: هل تتطلب خبيراً (needsExpert)؟
-  /// 2. التقييم (Rating)
-  /// 3. المسافة وقرب الفني من العميل (Distance)
+
   List<TechnicianModel> rankTechnicians({
     required List<TechnicianModel> technicians,
     required AiDiagnosisResult diagnosis,
@@ -337,7 +312,6 @@ class FixlyAiService {
   }) {
     final targetCategory = diagnosis.serviceCategory.toLowerCase();
 
-    // لو التشخيص محدد تخصص معين، نفضل الفنيين المطابقين للتخصص أولاً
     final filtered = targetCategory == 'general'
         ? technicians
         : technicians

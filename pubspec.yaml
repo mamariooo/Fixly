@@ -23,9 +23,10 @@ dependencies:
   firebase_auth: ^7.0.1
   google_sign_in: ^7.2.0
   cloud_firestore: ^7.1.0
-  cloud_functions: any
-  firebase_storage: any
+  cloud_functions: ^7.1.0
+  firebase_storage: ^14.1.0
   shared_preferences: ^2.3.3
+  flutter_dotenv: ^6.0.2
 
 
 dev_dependencies:

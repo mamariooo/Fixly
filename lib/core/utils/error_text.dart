@@ -2,8 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
-/// رسالة خطأ مناسبة للمستخدم بدل ما نعرض تفاصيل الـ Exception الخام.
-/// التفاصيل الكاملة بتتطبع في الـ debug console بس.
+
 String friendlyError(Object e, {bool arabic = true}) {
   debugPrint('Error: $e');
 
