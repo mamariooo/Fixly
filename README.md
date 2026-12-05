@@ -1,159 +1,304 @@
-# 🔧 Fixly
+# 🔧 Fixly – Home Services & Maintenance Platform
 
-**Fixly** is a cross-platform mobile application built with **Flutter** that connects customers with technicians for home and maintenance services. It provides separate experiences for **customers**, **technicians**, and **administrators**, with full **Arabic and English** support.
+**Fixly** is a cross-platform mobile application developed using **Flutter** that connects customers with professional technicians for home maintenance and repair services.
 
-> Built as part of the **Digital Egypt Pioneers Initiative (DEPI)**, Cross-Platform Mobile Development track.
+The platform provides dedicated experiences for three types of users:
+- 👤 **Customers:** Discover services and find nearby technicians.
+- 🛠️ **Technicians:** Access a dedicated dashboard to manage their work.
+- 🛡️ **Administrators:** Access a separate portal for platform administration.
 
----
+Fixly supports both **Arabic and English**, with automatic RTL/LTR layout adaptation.
 
-## 📖 Overview
-
-Finding a reliable technician quickly is hard. Fixly aims to make this simple: a customer opens the app, signs in, discovers technicians near them, and gets the service they need. Technicians manage their work from a dedicated dashboard, and administrators manage the platform from a separate admin portal.
-
----
-
-## ✨ Features
-
-### 👤 Customer
-- Sign in with **Google**
-- Home screen to browse services
-- **Nearby Technicians** screen to discover technicians close to you
-
-### 🛠️ Technician
-- Dedicated **Technician Dashboard** (home screen)
-
-### 🛡️ Admin
-- Separate **Admin Login** portal (`/admin`)
-
-### 🌍 General
-- **Bilingual:** Arabic (default) and English, switchable at runtime
-- Automatic **RTL / LTR** layout switching
-- Language-aware typography (Cairo for Arabic, Manrope for English)
-- Modern **Material 3** design
-- Automatic seeding of default technician data on first run
+> Developed as part of the Digital Egypt Pioneers Initiative (DEPI) – Cross-Platform Mobile Development Track.
 
 ---
 
-## 🏗️ Architecture
+## 📌 Project Overview
 
+Finding reliable technicians for home maintenance services can be difficult and time-consuming.
+
+Fixly aims to simplify this process by providing a centralized mobile platform where customers can explore available services and discover nearby technicians.
+
+The application focuses on delivering a simple, accessible, and user-friendly experience while providing separate interfaces for customers, technicians, and administrators.
+
+---
+
+## ✨ Key Features
+
+### 👤 Customer Features
+- Google Sign-In authentication.
+- Browse the application home screen.
+- Explore available maintenance services.
+- Discover nearby technicians.
+- Arabic and English language support.
+
+### 🛠️ Technician Features
+- Dedicated Technician Dashboard.
+- Separate interface for technicians.
+- Technician-specific home screen.
+
+### 🛡️ Administrator Features
+- Dedicated Admin Login screen.
+- Separate administrative access through `/admin`.
+
+### 🌍 General Features
+- Full Arabic and English localization.
+- Arabic as the default application language.
+- Runtime language switching.
+- Automatic RTL/LTR layout adaptation.
+- Language-specific typography:
+  - Cairo for Arabic.
+  - Manrope for English.
+- Modern Material 3 design system.
+- Firebase integration.
+- Automatic initialization and seeding of default technician data.
+
+---
+
+## 🏗️ Application Architecture
+
+Fixly follows a modular Flutter application structure, separating the main application screens and services.
+
+### High-Level Architecture
+
+```text
+                 Fixly Application
+                         |
+          +--------------+--------------+
+          |              |              |
+       Customer       Technician       Admin
+          |              |              |
+       Home Screen    Technician      Admin Login
+          |            Dashboard          |
+          |              |                |
+       Nearby         Technician       Admin Portal
+     Technicians       Features
+          |
+          +--------------+
+                 |
+            Flutter App
+                 |
+          Firebase Services
+                 |
+       Google Authentication
+                 |
+          Database Seeder
 ```
-User (Customer / Technician / Admin)
-        │
-        ▼
-   Flutter App  ── Named routes: /home · /technician · /admin · /nearby
-        │
-        ▼
- Firebase Core + Google Sign-In (authentication)
-        │
-        ▼
- Database Seeder (default technicians) ── Firebase backend
-```
 
-### App routes
+### Application Routes
 
-| Route         | Screen                      | Audience   |
-|---------------|-----------------------------|------------|
-| `/` (start)   | Splash → `FixlyApp`         | Everyone   |
-| `/home`       | `HomeScreen`                | Customer   |
-| `/nearby`     | `NearbyTechniciansScreen`   | Customer   |
-| `/technician` | `TechnicianHomeScreen`      | Technician |
-| `/admin`      | `AdminLoginScreen`          | Admin      |
+| Route | Screen | User Type |
+|---|---|---|
+| `/` | Splash / Application Entry | All Users |
+| `/home` | HomeScreen | Customer |
+| `/nearby` | NearbyTechniciansScreen | Customer |
+| `/technician` | TechnicianHomeScreen | Technician |
+| `/admin` | AdminLoginScreen | Administrator |
 
 ---
 
-## 🧰 Tech Stack
+## 🧰 Technology Stack
 
-| Layer            | Technology                                   |
-|------------------|----------------------------------------------|
-| Framework        | Flutter (Dart), Material 3                   |
-| Backend          | Firebase (`firebase_core`)                   |
-| Authentication   | Google Sign-In (`google_sign_in`)            |
-| Localization     | `flutter_localizations` (Arabic / English)   |
-| Typography       | `google_fonts` (Cairo, Manrope)              |
-| Configuration    | `flutter_dotenv` (`.env` file)               |
-| Platforms        | Android, iOS                                 |
+| Category | Technology |
+|---|---|
+| Framework | Flutter |
+| Programming Language | Dart |
+| UI Design | Material 3 |
+| Backend Services | Firebase |
+| Authentication | Google Sign-In |
+| Localization | Flutter Localizations |
+| Fonts | Google Fonts |
+| Arabic Typography | Cairo |
+| English Typography | Manrope |
+| Environment Configuration | flutter_dotenv |
+| Supported Platforms | Android & iOS |
+| Development Tools | Android Studio / VS Code |
 
 ---
 
 ## 📁 Project Structure
 
-```
-lib/
-├── main.dart                  # App entry point, theme, locale, routes
-├── firebase_options.dart      # Generated by FlutterFire CLI
-├── Splash/                    # Splash screen
-├── admin/                     # Admin login
-├── core/services/             # Services (e.g. database_seeder.dart)
-└── home/                      # Customer home, nearby technicians
-    └── Dashboard_Technician/  # Technician dashboard
+```text
+Fixly/
+│
+├── lib/
+│   │
+│   ├── main.dart
+│   │
+│   ├── firebase_options.dart
+│   │
+│   ├── Splash/
+│   │
+│   ├── admin/
+│   │   └── Admin Login Screens
+│   │
+│   ├── core/
+│   │   └── services/
+│   │       └── database_seeder.dart
+│   │
+│   └── home/
+│       │
+│       ├── Customer Home Screens
+│       │
+│       └── Dashboard_Technician/
+│           └── Technician Dashboard
+│
+├── assets/
+│
+├── .env
+│
+├── pubspec.yaml
+│
+└── README.md
 ```
 
 ---
 
 ## 🚀 Getting Started
 
-### Prerequisites
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel)
-- Android Studio or Xcode
-- A Firebase project with **Google Sign-In** enabled
+Follow these steps to run Fixly locally.
 
-### Installation
+### 1. Prerequisites
+
+Make sure you have installed:
+
+- Flutter SDK (Stable Channel).
+- Dart SDK.
+- Android Studio or Visual Studio Code.
+- Android Emulator or Physical Android Device.
+- A Firebase Project.
+
+### 2. Clone the Repository
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/mamariooo/Fixly.git
+
 cd Fixly
+```
 
-# 2. Install dependencies
+### 3. Install Dependencies
+
+```bash
 flutter pub get
+```
 
-# 3. (Optional) Create a .env file in the project root for your own keys
-#    The app starts even if it is missing.
+### 4. Configure Firebase
 
-# 4. Run the app
+1. Create a project in Firebase Console.
+2. Register your Android or iOS application.
+3. Configure Firebase using FlutterFire CLI.
+
+```bash
+dart pub global activate flutterfire_cli
+
+flutterfire configure
+```
+
+4. Enable Google Authentication from Firebase Authentication.
+5. Configure the required SHA-1 fingerprint for Android.
+
+### 5. Run the Application
+
+```bash
 flutter run
 ```
 
-### Firebase setup
-1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
-2. Add your Android and/or iOS app.
-3. Run `flutterfire configure` to regenerate `firebase_options.dart`.
-4. Enable **Google** as a sign-in provider and add your SHA-1 fingerprint (Android).
-
-> ⚠️ Never commit private secrets or your `.env` file to a public repository.
-
 ---
 
-## 🌐 Language Support
+## 🌍 Localization & Language Support
 
-The default language is **Arabic**. Switch at runtime with:
+Fixly supports two languages:
+
+- 🇪🇬 Arabic (Default).
+- 🇬🇧 English.
+
+The application automatically adapts its layout direction and typography according to the selected language.
+
+### Change Application Language
 
 ```dart
-changeLanguage('en'); // or 'ar'
+changeLanguage('en'); // Switch to English
+
+changeLanguage('ar'); // Switch to Arabic
 ```
 
-The whole app (text direction, fonts, and Material widgets) updates automatically.
+| Language | Layout Direction | Font |
+|---|---|---|
+| Arabic | RTL | Cairo |
+| English | LTR | Manrope |
+
+Language switching is supported at runtime without requiring an application restart.
 
 ---
 
-## 📸 Screenshots
+## 🔥 Firebase Integration
 
-<!-- TODO: add screenshots -->
-| Splash | Home | Nearby Technicians | Technician Dashboard |
-|--------|------|--------------------|----------------------|
-| _TODO_ | _TODO_ | _TODO_ | _TODO_ |
+Firebase is used as the application's backend service infrastructure.
+
+Current integrations include:
+
+- Firebase Core initialization.
+- Google Sign-In authentication.
+- Default technician data initialization through the database seeder.
+
+### Firebase Configuration
+
+The project uses `firebase_options.dart`, generated through FlutterFire CLI.
+
+**Important:** Do not commit private credentials, API secrets, or `.env` files to a public repository.
 
 ---
 
 ## 🗺️ Future Improvements
 
-<!-- TODO: add your real plans, e.g. booking, in-app chat, payments, ratings -->
+The following features represent potential future development directions:
+
+- [ ] Technician booking and appointment management.
+- [ ] Real-time chat between customers and technicians.
+- [ ] Online payment integration.
+- [ ] Customer reviews and technician ratings.
+- [ ] Technician availability management.
+- [ ] Service request tracking.
+- [ ] Push notifications.
+- [ ] Advanced search and filtering.
+- [ ] Enhanced administrator dashboard.
 
 ---
-->
+
+## 👨‍💻 Development
+
+Fixly is developed using Flutter and Dart, following a cross-platform development approach.
+
+Contributions and improvements are welcome.
+
+When contributing:
+1. Create a separate feature branch.
+2. Follow the existing project structure.
+3. Keep the code clean and maintainable.
+4. Test your changes before submitting a pull request.
 
 ---
 
 ## 📄 License
 
-<!-- TODO: add license -->
+No open-source license has been specified for this repository yet.
+
+Please contact the project owner before redistributing or using the project commercially.
+
+---
+
+## 🎓 Project Information
+
+| Information | Details |
+|---|---|
+| Project Name | Fixly |
+| Project Type | Cross-Platform Mobile Application |
+| Framework | Flutter |
+| Language | Dart |
+| Training Program | Digital Egypt Pioneers Initiative (DEPI) |
+| Track | Cross-Platform Mobile Development |
+| Repository | GitHub |
+
+---
+
+**Fixly – Making Home Maintenance Easier.** 🔧
