@@ -150,10 +150,7 @@ The whole app (text direction, fonts, and Material widgets) updates automaticall
 <!-- TODO: add your real plans, e.g. booking, in-app chat, payments, ratings -->
 
 ---
-
-## 👥 Team
-
-<!-- TODO: add team member names -->
+->
 
 ---
 
