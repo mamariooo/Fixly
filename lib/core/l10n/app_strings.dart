@@ -1,6 +1,8 @@
 import '../../main.dart';
+import 'ar.dart';
+import 'en.dart';
 
-/// نصوص التطبيق ثنائية اللغة (Arabic & English Localization)
+/// Unified Arabic & English localization accessor for Fixly.
 class S {
   S._();
 
@@ -8,70 +10,102 @@ class S {
 
   static String t(String en, String ar) => isAr ? ar : en;
 
-  // عام (Common)
-  static String get appName => t('Fixly', 'فيكسلي');
-  static String get home => t('Home', 'الرئيسية');
-  static String get services => t('Services', 'الخدمات');
-  static String get bookings => t('Bookings', 'الحجوزات');
-  static String get messages => t('Messages', 'الرسائل');
-  static String get profile => t('Profile', 'حسابي');
-  static String get login => t('Log in', 'تسجيل الدخول');
-  static String get signup => t('Sign up', 'إنشاء حساب');
-  static String get logout => t('Log out', 'تسجيل الخروج');
-  static String get save => t('Save', 'حفظ');
-  static String get cancel => t('Cancel', 'إلغاء');
-  static String get continueText => t('Continue', 'متابعة');
-  static String get errorGeneric => t('Something went wrong', 'حدث خطأ ما');
-  static String get retry => t('Retry', 'إعادة المحاولة');
-  static String get back => t('Back', 'رجوع');
+  /// Looks up a translation key from [arStrings] / [enStrings].
+  static String k(String key) {
+    final map = isAr ? arStrings : enStrings;
+    return map[key] ?? enStrings[key] ?? key;
+  }
 
-  // المصادقة (Auth)
-  static String get emailOrPhone => t('Email or phone', 'البريد أو الهاتف');
-  static String get password => t('Password', 'كلمة المرور');
-  static String get forgotPassword => t('Forgot password?', 'نسيت كلمة المرور؟');
-  static String get fullName => t('Full Name', 'الاسم بالكامل');
+  /// Translates a technical category ID into the active UI language
+  /// while keeping database values canonical in English.
+  static String categoryLabel(String rawCategory) {
+    switch (rawCategory.trim().toLowerCase()) {
+      case 'air conditioning':
+      case 'ac':
+        return k('cat_ac');
+      case 'plumbing':
+        return k('cat_plumbing');
+      case 'electrical':
+        return k('cat_electrical');
+      case 'appliances':
+      case 'appliance repair':
+        return k('cat_appliances');
+      case 'carpentry':
+        return k('cat_carpentry');
+      case 'painting':
+        return k('cat_painting');
+      case 'cleaning':
+        return k('cat_cleaning');
+      case 'other':
+      case 'general':
+        return k('cat_other');
+      default:
+        return rawCategory;
+    }
+  }
 
-  // الذكاء الاصطناعي (AI & Diagnosis)
+  // Common
+  static String get appName => k('app_name');
+  static String get home => k('home');
+  static String get services => k('services');
+  static String get bookings => k('bookings');
+  static String get messages => k('messages');
+  static String get profile => k('profile');
+  static String get login => k('login');
+  static String get signup => k('signup');
+  static String get logout => k('logout');
+  static String get save => k('save');
+  static String get cancel => k('cancel');
+  static String get continueText => k('continue_text');
+  static String get errorGeneric => k('error_generic');
+  static String get retry => k('retry');
+  static String get back => k('back');
+
+  // Auth
+  static String get emailOrPhone => k('email_or_phone');
+  static String get password => k('password');
+  static String get forgotPassword => k('forgot_password');
+  static String get fullName => k('full_name');
+
+  // AI
   static String get reportProblem => t('Report a problem', 'الإبلاغ عن مشكلة');
-  static String get describeIssue => t('Describe the issue', 'اوصف المشكلة');
-  static String get uploadPhoto => t('Upload a photo', 'ارفع صورة');
-  static String get sendToTechnician => t('Send to technician', 'إرسال للفني');
-  static String get analysisPending => t('Fixly AI is analyzing...', 'الذكاء الاصطناعي يقوم بالتحليل...');
-  static String get aiDiagnosis => t('AI Diagnosis', 'تشخيص الذكاء الاصطناعي');
-  static String get detectedService => t('Detected Service', 'الخدمة المقترحة');
-  static String get possibleIssue => t('Possible Issue', 'العطل المحتمل');
-  static String get aiConfidence => t('AI Confidence', 'دقة التشخيص');
-  static String get needsExpert => t('Requires Certified Expert ★', 'يتطلب خبيراً معتمداً ★');
-  static String get generalTech => t('Standard Maintenance', 'صيانة عامة');
-  static String get safetyTips => t('Safety Advice', 'نصيحة أمان');
+  static String get describeIssue => k('describe_problem_hint');
+  static String get uploadPhoto => k('upload_photo');
+  static String get sendToTechnician =>
+      t('Send to technician', 'إرسال للفني');
+  static String get analysisPending => k('analysis_pending');
+  static String get aiDiagnosis => k('ai_diagnosis');
+  static String get detectedService => k('detected_service');
+  static String get possibleIssue => k('possible_issue');
+  static String get aiConfidence => k('ai_confidence');
+  static String get needsExpert => k('needs_expert');
+  static String get generalTech => k('general_tech');
+  static String get safetyTips => k('safety_tips');
 
-  // ترشيح واختيار الفنيين (Technician Matching)
-  static String get nearbyTechnicians => t('Nearby Technicians', 'الفنيون القريبون');
-  static String get aiRecommended => t('AI Recommended', 'ترشيح الذكاء الاصطناعي');
-  static String get topRated => t('Top Rated', 'الأعلى تقييماً');
-  static String get closest => t('Closest Distance', 'الأقرب مسافة');
-  static String get expertOnly => t('Experts Only', 'خبراء معتمدون');
-  static String get certifiedExpert => t('Certified Master Expert', 'خبير معتمد');
+  // Technician matching
+  static String get nearbyTechnicians => k('nearby_technicians');
+  static String get aiRecommended =>
+      t('AI Recommended', 'ترشيح الذكاء الاصطناعي');
+  static String get topRated => k('top_rated');
+  static String get closest => k('closest');
+  static String get expertOnly => k('expert_only');
+  static String get certifiedExpert =>
+      t('Certified Master Expert', 'خبير معتمد');
   static String get certifiedTech => t('Certified Technician', 'فني معتمد');
-  static String get matchScore => t('AI Match', 'توافق AI');
-  static String get requestTechnician => t('Request Technician', 'طلب الفني');
+  static String get matchScore => k('ai_match');
+  static String get requestTechnician => k('request_technician');
   static String get kmAway => t('km away', 'كم عن موقعك');
-  static String get estimatedRate => t('Estimated Base Rate', 'السعر التقديري');
+  static String get estimatedRate => k('estimated_rate');
 
-  // الدفع وتحديد السعر (Pricing & Payment)
+  // Pricing
   static String get finalPrice => t('Final Agreed Price', 'السعر النهائي');
   static String get quotePrice => t('Quote Price', 'تحديد السعر');
-  static String get acceptWithPrice => t('Accept & Set Price', 'قبول وتحديد السعر');
+  static String get acceptWithPrice => k('accept_set_price');
   static String get rejectRequest => t('Reject Request', 'رفض الطلب');
-  static String get paymentMethod => t('Payment Method', 'طريقة الدفع');
-  static String get cash => t('Cash on Completion', 'كاش عند الانتهاء');
-  static String get visa => t('Visa / Card', 'فيزا / بطاقة بنكية');
-  static String get payNow => t('Pay Now', 'سداد الآن');
-  static String get paidSuccess => t('Paid Successfully ✓', 'تم السداد بنجاح ✓');
-  static String get egp => t('EGP', 'ج.م');
+  static String get egp => k('egp');
 
-  // الدور المزدوج (Dual Role)
-  static String get switchToTech => t('Switch to Technician Mode', 'التبديل إلى وضع الفني');
-  static String get switchToClient => t('Switch to Client Mode', 'التبديل إلى وضع العميل');
-  static String get becomeTech => t('Become a Technician', 'انضم كفني في Fixly');
+  // Dual role
+  static String get switchToTech => k('switch_to_tech');
+  static String get switchToClient => k('switch_to_client');
+  static String get becomeTech => k('become_tech');
 }

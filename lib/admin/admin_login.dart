@@ -1,14 +1,14 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fixly/core/services/auth_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/config/admin_config.dart';
 import '../core/utils/validators.dart';
 import '../main.dart';
 import 'admin_home.dart';
 import 'admin_theme.dart';
 
-/// Admin sign in: work email + password + 6-digit two-step code.
+/// Admin sign in: work email + password + verified MFA / server OTP when active.
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
 
@@ -23,9 +23,18 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   final _codeFocus = FocusNode();
 
   bool _hidePass = true;
+  bool _isLoading = false;
   String? _emailError;
   String? _passError;
   String? _codeError;
+
+  // Real 2FA challenge state (only active when Firebase MFA or server OTP is configured).
+  MultiFactorResolver? _mfaResolver;
+  String? _smsVerificationId;
+  bool _awaitingServerOtp = false;
+
+  bool get _needsVerificationCode =>
+      _mfaResolver != null || _awaitingServerOtp;
 
   @override
   void initState() {
@@ -44,58 +53,168 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   }
 
   Future<void> _onSignIn() async {
-    var emailError = Validators.email(_emailCtrl.text);
-    if (emailError == null && !isAdminEmail(_emailCtrl.text)) {
-      emailError = tr(
-        'This email is not authorized',
-        'هذا البريد غير مصرّح له',
-      );
+    if (_isLoading) return;
+
+    if (_needsVerificationCode) {
+      await _verifySecondFactor();
+      return;
     }
+
+    final emailError = Validators.email(_emailCtrl.text);
     final passError = Validators.password(_passCtrl.text);
-    final codeError = _codeCtrl.text.length == 6
-        ? null
-        : tr('Enter the 6-digit code', 'أدخل الرمز المكوّن من 6 أرقام');
 
     setState(() {
       _emailError = emailError;
       _passError = passError;
-      _codeError = codeError;
+      _codeError = null;
     });
 
-    if (emailError != null || passError != null || codeError != null) return;
+    if (emailError != null || passError != null) return;
 
-    final AuthResult res;
+    setState(() => _isLoading = true);
+
     try {
-      res = await AuthService().signInWithEmailOrPhone(
-        identifier: _emailCtrl.text.trim(),
+      final outcome = await AuthService().beginAdminSignIn(
+        email: _emailCtrl.text.trim(),
         password: _passCtrl.text,
       );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _passError = tr('Sign-in failed. Check your credentials.',
-            'فشل تسجيل الدخول. تأكد من البيانات.');
-      });
-      return;
-    }
 
-    if (!mounted) return;
-    if (res.appUser == null || !res.appUser!.isAdmin) {
-      await AuthService().signOut();
+      if (!mounted) return;
+
+      if (outcome.mfaResolver != null) {
+        final resolver = outcome.mfaResolver!;
+        // If SMS MFA factor is enrolled, initiate SMS verification.
+        if (resolver.hints.isNotEmpty &&
+            resolver.hints.first is PhoneMultiFactorInfo) {
+          final hint = resolver.hints.first as PhoneMultiFactorInfo;
+          await FirebaseAuth.instance.verifyPhoneNumber(
+            multiFactorSession: resolver.session,
+            multiFactorInfo: hint,
+            verificationCompleted: (_) {},
+            verificationFailed: (e) {
+              if (!mounted) return;
+              setState(() {
+                _codeError =
+                    e.message ??
+                    tr('Failed to send SMS code.', 'تعذر إرسال رمز التحقق.');
+              });
+            },
+            codeSent: (verificationId, _) {
+              if (!mounted) return;
+              setState(() => _smsVerificationId = verificationId);
+            },
+            codeAutoRetrievalTimeout: (_) {},
+          );
+        }
+        setState(() {
+          _mfaResolver = resolver;
+          _isLoading = false;
+        });
+        return;
+      }
+
+      if (outcome.requiresServerOtp) {
+        setState(() {
+          _awaitingServerOtp = true;
+          _isLoading = false;
+        });
+        return;
+      }
+
+      final res = outcome.result;
+      if (res == null) {
+        setState(() {
+          _isLoading = false;
+          _passError = tr(
+            'Sign-in failed. Check your credentials.',
+            'فشل تسجيل الدخول. تأكد من البيانات.',
+          );
+        });
+        return;
+      }
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const AdminHome()),
+      );
+    } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() {
-        _emailError = tr(
-          'This email is not authorized',
-          'هذا البريد غير مصرّح له',
+        _isLoading = false;
+        if (e.code == 'unauthorized-admin') {
+          _emailError = tr(
+            'This account is not an authorized administrator.',
+            'هذا الحساب غير مصرّح له كمشرف.',
+          );
+        } else {
+          _passError = tr(
+            'Sign-in failed. Check your credentials.',
+            'فشل تسجيل الدخول. تأكد من البيانات.',
+          );
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _passError = tr(
+          'Sign-in failed. Check your credentials.',
+          'فشل تسجيل الدخول. تأكد من البيانات.',
+        );
+      });
+    }
+  }
+
+  Future<void> _verifySecondFactor() async {
+    final code = _codeCtrl.text.trim();
+    if (code.length != 6) {
+      setState(() {
+        _codeError = tr(
+          'Enter the 6-digit verification code',
+          'أدخل رمز التحقق المكوّن من 6 أرقام',
         );
       });
       return;
     }
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const AdminHome()),
-    );
+    setState(() {
+      _isLoading = true;
+      _codeError = null;
+    });
+
+    try {
+      if (_mfaResolver != null) {
+        await AuthService().resolveAdminMfa(
+          resolver: _mfaResolver!,
+          code: code,
+          verificationId: _smsVerificationId,
+        );
+      } else if (_awaitingServerOtp) {
+        await AuthService().verifyAdminServerOtp(code);
+      }
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const AdminHome()),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _codeError =
+            e.message ??
+            tr('Invalid verification code.', 'رمز التحقق غير صحيح.');
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _codeError = tr(
+          'Verification failed. Try again.',
+          'فشل التحقق. حاول مرة أخرى.',
+        );
+      });
+    }
   }
   // ───────── pieces ─────────
 
@@ -174,8 +293,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: Text(
                   tr(
-                    'Monitor requests, technicians, revenue and AI accuracy in one place.',
-                    'تابع الطلبات والفنيين والإيرادات ودقة الذكاء الاصطناعي في مكان واحد.',
+                    'Monitor requests, technicians, support and AI accuracy in one place.',
+                    'تابع الطلبات والفنيين والدعم ودقة الذكاء الاصطناعي في مكان واحد.',
                   ),
                   style: aText(
                     compact ? 15 : 17,
@@ -190,8 +309,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           if (!compact)
             Text(
               tr(
-                'Authorized Fixly staff only. All sign-ins are logged.',
-                'للعاملين المصرّح لهم في Fixly فقط. يتم تسجيل جميع عمليات الدخول.',
+                'Authorized Fixly staff only. Verified via Firebase Auth.',
+                'للعاملين المصرّح لهم في Fixly فقط. يتم التحقق عبر Firebase Auth.',
               ),
               style: aText(13, weight: FontWeight.w600, color: A.sub),
             ),
@@ -277,7 +396,6 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             ],
           ),
         ),
-        // Invisible field that captures the typing for all six boxes.
         Positioned.fill(
           child: Opacity(
             opacity: 0,
@@ -312,8 +430,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
         const SizedBox(height: 8),
         Text(
           tr(
-            'Use your company email. Customers and technicians cannot sign in here.',
-            'استخدم بريد الشركة. لا يمكن للعملاء والفنيين تسجيل الدخول من هنا.',
+            'Use your authorized staff credentials. Customers and technicians cannot access this portal.',
+            'استخدم بيانات المشرف المعتمدة. لا يمكن للعملاء والفنيين الدخول من هنا.',
           ),
           style: aText(
             15,
@@ -323,57 +441,88 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        _label(tr('Work email', 'بريد العمل')),
-        TextField(
-          controller: _emailCtrl,
-          keyboardType: TextInputType.emailAddress,
-          autocorrect: false,
-          style: aText(15, weight: FontWeight.w600),
-          onChanged: (_) {
-            if (_emailError != null) setState(() => _emailError = null);
-          },
-          decoration: _decoration('admin@fixly.com', errorText: _emailError),
-        ),
-        const SizedBox(height: 16),
-        _label(tr('Password', 'كلمة المرور')),
-        TextField(
-          controller: _passCtrl,
-          obscureText: _hidePass,
-          style: aText(15, weight: FontWeight.w600),
-          onChanged: (_) {
-            if (_passError != null) setState(() => _passError = null);
-          },
-          decoration: _decoration(
-            '••••••••••',
-            errorText: _passError,
-            suffix: IconButton(
-              onPressed: () => setState(() => _hidePass = !_hidePass),
-              icon: Icon(
-                _hidePass
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                color: A.grey,
-                size: 20,
+        if (!_needsVerificationCode) ...[
+          _label(tr('Work email', 'بريد العمل')),
+          TextField(
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            style: aText(15, weight: FontWeight.w600),
+            onChanged: (_) {
+              if (_emailError != null) setState(() => _emailError = null);
+            },
+            decoration: _decoration('admin@fixly.com', errorText: _emailError),
+          ),
+          const SizedBox(height: 16),
+          _label(tr('Password', 'كلمة المرور')),
+          TextField(
+            controller: _passCtrl,
+            obscureText: _hidePass,
+            style: aText(15, weight: FontWeight.w600),
+            onChanged: (_) {
+              if (_passError != null) setState(() => _passError = null);
+            },
+            decoration: _decoration(
+              '••••••••••',
+              errorText: _passError,
+              suffix: IconButton(
+                onPressed: () => setState(() => _hidePass = !_hidePass),
+                icon: Icon(
+                  _hidePass
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: A.grey,
+                  size: 20,
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        _label(tr('Two-step verification code', 'رمز التحقق بخطوتين')),
-        _otpBoxes(),
-        if (_codeError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
-            child: Text(
-              _codeError!,
-              style: aText(12, weight: FontWeight.w600, color: A.red),
+        ] else ...[
+          _label(tr('Two-factor verification code', 'رمز التحقق بخطوتين')),
+          Text(
+            tr(
+              'Enter the 6-digit code from your authenticator app or SMS.',
+              'أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة أو الرسائل.',
+            ),
+            style: aText(13, weight: FontWeight.w500, color: A.grey),
+          ),
+          const SizedBox(height: 12),
+          _otpBoxes(),
+          if (_codeError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+              child: Text(
+                _codeError!,
+                style: aText(12, weight: FontWeight.w600, color: A.red),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: _isLoading
+                  ? null
+                  : () {
+                      setState(() {
+                        _mfaResolver = null;
+                        _awaitingServerOtp = false;
+                        _smsVerificationId = null;
+                        _codeCtrl.clear();
+                        _codeError = null;
+                      });
+                    },
+              child: Text(
+                tr('Use another account', 'استخدام حساب آخر'),
+                style: aText(13, color: A.linkBlue),
+              ),
             ),
           ),
+        ],
         const SizedBox(height: 24),
         SizedBox(
           height: 52,
           child: ElevatedButton(
-            onPressed: _onSignIn,
+            onPressed: _isLoading ? null : _onSignIn,
             style: ElevatedButton.styleFrom(
               backgroundColor: A.navy,
               foregroundColor: Colors.white,
@@ -382,10 +531,21 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            child: Text(
-              tr('Sign in', 'تسجيل الدخول'),
-              style: aText(16, color: Colors.white),
-            ),
+            child: _isLoading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Text(
+                    _needsVerificationCode
+                        ? tr('Verify & Sign in', 'تحقق وسجّل الدخول')
+                        : tr('Sign in', 'تسجيل الدخول'),
+                    style: aText(16, color: Colors.white),
+                  ),
           ),
         ),
         const SizedBox(height: 16),
@@ -417,8 +577,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
           ),
           child: Text(
             tr(
-              'Access is granted by invitation. Roles: Super admin, Support, Finance.',
-              'يتم منح الوصول بدعوة فقط. الأدوار: مشرف رئيسي، دعم، مالية.',
+              'Access requires verified Firebase admin privileges and Firebase MFA when enrolled.',
+              'يتطلب الدخول صلاحيات مشرف موثقة في Firebase والتحقق بخطوتين عند تفعيله.',
             ),
             style: aText(
               12,

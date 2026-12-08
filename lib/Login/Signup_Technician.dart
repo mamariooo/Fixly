@@ -1,14 +1,19 @@
 import 'dart:ui' show PathMetric;
-import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
-import '../core/database/firestore_paths.dart';
+
 import '../core/database/user_repository.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/services/auth_service.dart';
+import '../core/services/storage_service.dart';
+import '../core/services/technician_application_store.dart';
 import '../core/theme/app_colors.dart';
 import '../core/utils/validators.dart';
+import '../main.dart';
 import 'Technician_Login.dart';
 
 class TechnicianApplyScreen extends StatefulWidget {
@@ -29,7 +34,6 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
   final AuthService _authService = AuthService();
 
   final List<String> _skills = const [
-    // نفس أسماء تخصصات الـ AI والفلاتر عشان الترشيح يطابق
     'Air Conditioning',
     'Electrical',
     'Plumbing',
@@ -40,6 +44,7 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
   String? _selectedSkill;
 
   String? _idPhotoName;
+  Uint8List? _idDocumentBytes;
   final ImagePicker _picker = ImagePicker();
 
   String? _nameError;
@@ -63,6 +68,19 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     super.dispose();
   }
 
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.w500,
+    Color color = kNavy,
+  }) {
+    return GoogleFonts.getFont(
+      S.isAr ? 'Cairo' : 'Manrope',
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+    );
+  }
+
   OutlineInputBorder _border(Color c, [double w = 1]) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(16),
     borderSide: BorderSide(color: c, width: w),
@@ -76,14 +94,10 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     return InputDecoration(
       hintText: hint,
       errorText: errorText,
-      errorStyle: GoogleFonts.manrope(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: C.error,
-      ),
+      errorStyle: _font(13, weight: FontWeight.w600, color: C.error),
       errorBorder: _border(C.error),
       focusedErrorBorder: _border(C.error, 1.5),
-      hintStyle: GoogleFonts.manrope(color: kGrey),
+      hintStyle: _font(16, color: kGrey),
       prefixIcon: prefix,
       prefixIconConstraints: prefix == null
           ? null
@@ -96,18 +110,11 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     );
   }
 
-  TextStyle get _inputStyle => GoogleFonts.manrope(fontSize: 17, color: kNavy);
+  TextStyle get _inputStyle => _font(17);
 
   Widget _label(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: GoogleFonts.manrope(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: kNavy,
-      ),
-    ),
+    child: Text(text, style: _font(15, weight: FontWeight.w700)),
   );
 
   Widget _phoneField() {
@@ -126,14 +133,7 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '+20',
-                style: GoogleFonts.manrope(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
+              Text('+20', style: _font(17, weight: FontWeight.w800)),
               const SizedBox(width: 14),
               Container(width: 1, height: 28, color: kBorder),
             ],
@@ -153,15 +153,20 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
           value: _selectedSkill,
           isExpanded: true,
           hint: Text(
-            'Select your main skill',
-            style: GoogleFonts.manrope(fontSize: 17, color: kGrey),
+            S.k('select_main_skill'),
+            style: _font(16, color: kGrey),
           ),
           icon: const Icon(Icons.keyboard_arrow_down, color: kNavy),
           borderRadius: BorderRadius.circular(16),
           dropdownColor: Colors.white,
           style: _inputStyle,
           items: _skills
-              .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+              .map(
+                (s) => DropdownMenuItem(
+                  value: s,
+                  child: Text(S.categoryLabel(s)),
+                ),
+              )
               .toList(),
           onChanged: (v) => setState(() {
             _selectedSkill = v;
@@ -182,12 +187,12 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
+              title: Text(S.k('take_photo')),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
+              title: Text(S.k('choose_gallery')),
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
           ],
@@ -199,14 +204,32 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     try {
       final file = await _picker.pickImage(source: source, imageQuality: 80);
       if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      StorageService.instance.validateFile(
+        bytes: bytes,
+        fileName: file.name,
+        isDocument: true,
+      );
+      if (!mounted) return;
       setState(() {
         _idPhotoName = file.name;
+        _idDocumentBytes = bytes;
         _idError = null;
       });
+    } on StorageException catch (e) {
+      if (!mounted) return;
+      setState(() => _idError = e.message);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the camera/gallery')),
+        SnackBar(
+          content: Text(
+            S.t(
+              'Could not open the camera/gallery',
+              'تعذر فتح الكاميرا أو المعرض',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -215,18 +238,19 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     final nameError = Validators.fullName(_nameCtrl.text);
     final phoneError = Validators.phone(_phoneCtrl.text);
     final emailError = Validators.email(_emailCtrl.text);
-    final skillError = _selectedSkill == null ? 'Select your main skill' : null;
+    final skillError = _selectedSkill == null
+        ? S.k('select_main_skill')
+        : null;
     final yearsError = Validators.years(_yearsCtrl.text);
-    final areaError = Validators.required(_areaCtrl.text, 'Required');
-    final idError = _idPhotoName == null
-        ? 'National ID photo is required'
+    final areaError = Validators.required(
+      _areaCtrl.text,
+      S.k('required_field'),
+    );
+    final idError = _idPhotoName == null || _idDocumentBytes == null
+        ? S.t('National ID photo is required', 'صورة إثبات الهوية مطلوبة')
         : null;
     final passError = Validators.password(_passCtrl.text);
-    if (await UserRepository().isPhoneTaken(_phoneCtrl.text.trim())) {
-      if (!mounted) return;
-      setState(() => _phoneError = 'This phone number is already registered');
-      return;
-    }
+
     setState(() {
       _nameError = nameError;
       _phoneError = phoneError;
@@ -255,39 +279,44 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
     setState(() => _isSubmitting = true);
 
     final name = _nameCtrl.text.trim();
-    final phone = _phoneCtrl.text.trim();
+    final rawPhone = _phoneCtrl.text.trim();
+    final normalizedPhone = normalizeEgyptPhone(rawPhone);
     final email = _emailCtrl.text.trim();
     final skill = _selectedSkill!;
     final years = _yearsCtrl.text.trim();
     final area = _areaCtrl.text.trim();
-    final idPhoto = _idPhotoName!;
+    final idPhotoName = _idPhotoName!;
+    final idBytes = _idDocumentBytes!;
 
+    User? createdUser;
     try {
       final authResult = await _authService.signUpTechnician(
         fullName: name,
-        phone: phone,
+        phone: rawPhone,
         email: email,
         password: _passCtrl.text,
         area: area,
         specialty: skill,
       );
+      createdUser = authResult.firebaseUser;
 
-      await FirebaseFirestore.instance
-          .collection(FirestorePaths.technicianApplications)
-          .doc(authResult.firebaseUser.uid)
-          .set({
-            'uid': authResult.firebaseUser.uid,
-            'fullName': name,
-            'phone': phone,
-            'email': email,
-            'skill': skill,
-            'years': years,
-            'area': area,
-            'idPhotoName': idPhoto,
-            'role': 'technician',
-            'status': 'pending_approval',
-            'createdAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+      // Upload supporting National ID document securely to private Supabase bucket.
+      final upload = await StorageService.instance.uploadPrivateDocument(
+        bytes: idBytes,
+        fileName: idPhotoName,
+      );
+
+      await TechnicianApplicationStore.instance.submitApplication(
+        uid: createdUser.uid,
+        fullName: name,
+        phone: normalizedPhone,
+        email: email,
+        skill: skill,
+        years: years,
+        area: area,
+        idPhotoName: idPhotoName,
+        idDocumentPath: upload.path,
+      );
 
       await _authService.signOut();
 
@@ -297,15 +326,12 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          title: const Text('Application received'),
-          content: const Text(
-            'Thanks! We review every application. '
-            'You can sign in once it is approved.',
-          ),
+          title: Text(S.k('app_received_title')),
+          content: Text(S.k('app_received_body')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
+              child: Text(S.k('ok')),
             ),
           ],
         ),
@@ -318,15 +344,42 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
         (route) => route.isFirst,
       );
     } on FirebaseAuthException catch (e) {
+      if (createdUser != null) {
+        await _authService.rollbackNewUser(createdUser);
+      }
+      if (!mounted) return;
+      if (e.code == 'phone-already-in-use') {
+        setState(
+          () => _phoneError = S.t(
+            'This phone number is already registered',
+            'رقم الهاتف مسجل بالفعل',
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.message ??
+                  S.t(
+                    'Unable to submit application (${e.code})',
+                    'تعذر إرسال الطلب (${e.code})',
+                  ),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (createdUser != null) {
+        await _authService.rollbackNewUser(createdUser);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? 'تعذر إرسال الطلب (${e.code})')),
+        SnackBar(
+          content: Text(
+            S.t('Unable to submit application: $e', 'تعذر إرسال الطلب: $e'),
+          ),
+        ),
       );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('تعذر إرسال الطلب: $e')));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -344,7 +397,7 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
           width: double.infinity,
           height: 86,
           padding: const EdgeInsets.symmetric(horizontal: 28),
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Row(
             children: [
               Icon(
@@ -355,12 +408,9 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
               const SizedBox(width: 16),
               Expanded(
                 child: Text(
-                  _idPhotoName ?? 'Upload photo',
+                  _idPhotoName ?? S.k('upload_photo'),
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.manrope(
-                    fontSize: 17,
-                    color: _idPhotoName == null ? kGrey : kNavy,
-                  ),
+                  style: _font(17, color: _idPhotoName == null ? kGrey : kNavy),
                 ),
               ),
             ],
@@ -372,205 +422,214 @@ class _TechnicianApplyScreenState extends State<TechnicianApplyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, _) {
+        return Scaffold(
+          backgroundColor: kBg,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    onTap: () => Navigator.maybePop(context),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: kBorder.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.chevron_left,
-                        color: kNavy,
-                        size: 28,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Text(
-                        'Join as technician',
-                        style: GoogleFonts.manrope(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: kNavy,
+                      InkWell(
+                        onTap: () => Navigator.maybePop(context),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: kBorder.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.chevron_left,
+                            color: kNavy,
+                            size: 28,
+                          ),
                         ),
                       ),
-                      Text(
-                        'We review every application.',
-                        style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              S.k('join_as_tech'),
+                              style: _font(24, weight: FontWeight.w800),
+                            ),
+                            Text(
+                              S.k('we_review_every_app'),
+                              style: _font(14, color: kGrey),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 24),
+                  _label(S.k('full_name')),
+                  TextField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_nameError != null) setState(() => _nameError = null);
+                    },
+                    decoration: _decoration(
+                      hint: S.k('full_name'),
+                      errorText: _nameError,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  _label(S.k('phone')),
+                  _phoneField(),
+                  const SizedBox(height: 20),
+                  _label(S.k('email')),
+                  TextField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_emailError != null) {
+                        setState(() => _emailError = null);
+                      }
+                    },
+                    decoration: _decoration(
+                      hint: S.k('email'),
+                      errorText: _emailError,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  _label(S.k('main_skill')),
+                  _skillDropdown(),
+                  const SizedBox(height: 20),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _label(S.k('years_experience')),
+                            TextField(
+                              controller: _yearsCtrl,
+                              keyboardType: TextInputType.number,
+                              style: _inputStyle,
+                              onChanged: (_) {
+                                if (_yearsError != null) {
+                                  setState(() => _yearsError = null);
+                                }
+                              },
+                              decoration: _decoration(
+                                hint: '0',
+                                errorText: _yearsError,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _label(S.k('area')),
+                            TextField(
+                              controller: _areaCtrl,
+                              style: _inputStyle,
+                              onChanged: (_) {
+                                if (_areaError != null) {
+                                  setState(() => _areaError = null);
+                                }
+                              },
+                              decoration: _decoration(
+                                hint: S.k('area'),
+                                errorText: _areaError,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  _label(S.k('national_id_photo')),
+                  _uploadBox(),
+                  if (_idError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
+                      child: Text(
+                        _idError!,
+                        style: _font(
+                          13,
+                          weight: FontWeight.w600,
+                          color: C.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  _label(S.k('password')),
+                  TextField(
+                    controller: _passCtrl,
+                    obscureText: true,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_passError != null) setState(() => _passError = null);
+                    },
+                    decoration: _decoration(
+                      hint: S.k('at_least_8_chars'),
+                      errorText: _passError,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 60,
+                    child: ElevatedButton(
+                      onPressed: _isSubmitting ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kNavy,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              S.k('submit_application'),
+                              style: _font(
+                                18,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                 ],
               ),
-              const SizedBox(height: 24),
-              _label('Full name'),
-              TextField(
-                controller: _nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_nameError != null) setState(() => _nameError = null);
-                },
-                decoration: _decoration(
-                  hint: 'Full name',
-                  errorText: _nameError,
-                ),
-              ),
-              const SizedBox(height: 20),
-              _label('Phone'),
-              _phoneField(),
-              const SizedBox(height: 20),
-              _label('Email'),
-              TextField(
-                controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_emailError != null) setState(() => _emailError = null);
-                },
-                decoration: _decoration(hint: 'Email', errorText: _emailError),
-              ),
-              const SizedBox(height: 20),
-              _label('Main skill'),
-              _skillDropdown(),
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _label('Years of experience'),
-                        TextField(
-                          controller: _yearsCtrl,
-                          keyboardType: TextInputType.number,
-                          style: _inputStyle,
-                          onChanged: (_) {
-                            if (_yearsError != null) {
-                              setState(() => _yearsError = null);
-                            }
-                          },
-                          decoration: _decoration(
-                            hint: '0',
-                            errorText: _yearsError,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _label('Area'),
-                        TextField(
-                          controller: _areaCtrl,
-                          style: _inputStyle,
-                          onChanged: (_) {
-                            if (_areaError != null) {
-                              setState(() => _areaError = null);
-                            }
-                          },
-                          decoration: _decoration(
-                            hint: 'Area',
-                            errorText: _areaError,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              _label('National ID photo'),
-              _uploadBox(),
-              if (_idError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, left: 4),
-                  child: Text(
-                    _idError!,
-                    style: GoogleFonts.manrope(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: C.error,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 20),
-              _label('Password'),
-              TextField(
-                controller: _passCtrl,
-                obscureText: true,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_passError != null) setState(() => _passError = null);
-                },
-                decoration: _decoration(
-                  hint: 'At least 8 characters',
-                  errorText: _passError,
-                ),
-              ),
-              const SizedBox(height: 28),
-              SizedBox(
-                width: double.infinity,
-                height: 60,
-                child: ElevatedButton(
-                  onPressed: _isSubmitting ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: kNavy,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: _isSubmitting
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(
-                          'Submit application',
-                          style: GoogleFonts.manrope(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

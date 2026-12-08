@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/models/technician_model.dart';
 import '../core/services/booking_store.dart';
 import '../core/services/database_seeder.dart';
+import '../core/services/fixly_ai_service.dart';
 import '../core/services/profile_store.dart';
 import '../core/theme/app_colors.dart';
 import '../core/utils/address_dialog.dart';
@@ -19,8 +21,6 @@ class NearbyTechniciansScreen extends StatefulWidget {
 
   final String? initialCategory;
   final String? problemDiagnosis;
-
-  /// لو اتحدد، بيفتح بروفايل الفني ده مباشرة بعد التحميل.
   final String? initialTechnicianId;
 
   @override
@@ -31,18 +31,34 @@ class NearbyTechniciansScreen extends StatefulWidget {
 class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
   List<TechnicianModel> _allTechnicians = [];
   bool _isLoading = true;
+  String? _loadError;
   String _selectedCategory = 'All';
-  String _sortBy = 'ai'; // 'ai', 'distance', 'rating', 'expert'
+  String _sortBy = 'ai';
   bool _isSending = false;
 
-  final List<(String, String)> _categories = [
-    ('All', 'الكل'),
-    ('Air Conditioning', 'تكييف'),
-    ('Plumbing', 'سباكة'),
-    ('Electrical', 'كهرباء'),
-    ('Appliances', 'أجهزة منزلية'),
-    ('Carpentry', 'نجارة'),
+  static const List<String> _categories = [
+    'All',
+    'Air Conditioning',
+    'Plumbing',
+    'Electrical',
+    'Appliances',
+    'Carpentry',
   ];
+
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.w500,
+    Color color = kNavy,
+    double? height,
+  }) {
+    return GoogleFonts.getFont(
+      S.isAr ? 'Cairo' : 'Manrope',
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      height: height,
+    );
+  }
 
   @override
   void initState() {
@@ -54,37 +70,50 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
   }
 
   Future<void> _loadTechnicians() async {
-    final list = await DatabaseSeeder.instance.getTechnicians();
-    if (!mounted) return;
     setState(() {
-      _allTechnicians = list;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+    try {
+      final list = await DatabaseSeeder.instance.getTechnicians(
+        onlyAvailable: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _allTechnicians = list;
+        _isLoading = false;
+      });
 
-    final id = widget.initialTechnicianId;
-    if (id != null) {
-      for (final t in list) {
-        if (t.id == id) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _showTechnicianDetails(t);
-          });
-          break;
+      final id = widget.initialTechnicianId;
+      if (id != null) {
+        for (final t in list) {
+          if (t.id == id) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _showTechnicianDetails(t);
+            });
+            break;
+          }
         }
       }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.toString();
+      });
     }
   }
 
   List<TechnicianModel> get _filteredTechnicians {
     var list = List<TechnicianModel>.from(_allTechnicians);
 
-    // تصفية حسب التخصص
     if (_selectedCategory != 'All') {
-      list = list.where((t) {
-        return t.specialty.toLowerCase() == _selectedCategory.toLowerCase();
-      }).toList();
+      final norm = FixlyAiService.normalizeCategory(_selectedCategory);
+      list = list
+          .where((t) => FixlyAiService.normalizeCategory(t.specialty) == norm)
+          .toList();
     }
 
-    // ترتيب
     switch (_sortBy) {
       case 'distance':
         list.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
@@ -98,7 +127,7 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
         break;
       case 'ai':
       default:
-        list.sort((a, b) => b.matchPercentage.compareTo(a.matchPercentage));
+        list.sort((a, b) => b.rating.compareTo(a.rating));
         break;
     }
 
@@ -106,7 +135,6 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
   }
 
   void _showTechnicianDetails(TechnicianModel tech) {
-    final isAr = appLocale.value.languageCode == 'ar';
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -137,18 +165,23 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   CircleAvatar(
                     radius: 36,
                     backgroundColor: const Color(0xFFDCE9FF),
-                    child: Text(
-                      tech.name
-                          .split(' ')
-                          .map((p) => p.isNotEmpty ? p[0] : '')
-                          .take(2)
-                          .join(),
-                      style: GoogleFonts.manrope(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: kNavy,
-                      ),
-                    ),
+                    backgroundImage:
+                        tech.photoUrl != null &&
+                            tech.photoUrl!.startsWith('http')
+                        ? NetworkImage(tech.photoUrl!)
+                        : null,
+                    child:
+                        tech.photoUrl == null ||
+                            !tech.photoUrl!.startsWith('http')
+                        ? Text(
+                            tech.name
+                                .split(' ')
+                                .map((p) => p.isNotEmpty ? p[0] : '')
+                                .take(2)
+                                .join(),
+                            style: _font(24, weight: FontWeight.w800),
+                          )
+                        : null,
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -160,11 +193,7 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                             Flexible(
                               child: Text(
                                 tech.name,
-                                style: GoogleFonts.manrope(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: kNavy,
-                                ),
+                                style: _font(22, weight: FontWeight.w800),
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -177,12 +206,8 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          tech.specialty,
-                          style: GoogleFonts.manrope(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: kGrey,
-                          ),
+                          S.categoryLabel(tech.specialty),
+                          style: _font(15, weight: FontWeight.w600, color: kGrey),
                         ),
                         const SizedBox(height: 4),
                         Row(
@@ -194,12 +219,10 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              '${tech.rating} (${tech.ratingCount} ${isAr ? 'تقييم' : 'reviews'})',
-                              style: GoogleFonts.manrope(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: kNavy,
-                              ),
+                              tech.ratingCount > 0
+                                  ? '${tech.rating.toStringAsFixed(1)} (${tech.ratingCount} ${S.t('reviews', 'تقييم')})'
+                                  : S.t('Newly verified', 'فني معتمد جديد'),
+                              style: _font(14, weight: FontWeight.w700),
                             ),
                           ],
                         ),
@@ -208,78 +231,17 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              // بطاقة ترشيح الـ AI
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF6FF),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFB9D7FE)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.auto_awesome,
-                      color: Color(0xFF1B4FA8),
-                      size: 22,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isAr
-                                ? 'ترشيح الذكاء الاصطناعي (${tech.matchPercentage}% توافق)'
-                                : 'AI Recommendation (${tech.matchPercentage}% match)',
-                            style: GoogleFonts.manrope(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF1B4FA8),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            tech.matchReason.isNotEmpty
-                                ? tech.matchReason
-                                : (isAr
-                                      ? 'فني موثوق وقريب من موقعك وحاصل على أعلى التقييمات.'
-                                      : 'Top-rated nearby certified technician.'),
-                            style: GoogleFonts.manrope(
-                              fontSize: 13,
-                              color: const Color(0xFF1C3358),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               const SizedBox(height: 18),
-              Text(
-                isAr ? 'نبذة عن الفني' : 'About Technician',
-                style: GoogleFonts.manrope(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
+              Text(S.k('about_tech'), style: _font(16, weight: FontWeight.w800)),
               const SizedBox(height: 6),
               Text(
                 tech.bio.isNotEmpty
                     ? tech.bio
-                    : (isAr
-                          ? 'فني معتمد ذو خبرة وكفاءة عالية.'
-                          : 'Experienced certified specialist.'),
-                style: GoogleFonts.manrope(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: kGrey,
-                ),
+                    : S.t(
+                        'Verified Fixly technician serving ${tech.area}.',
+                        'فني معتمد في Fixly يخدم منطقة ${tech.area}.',
+                      ),
+                style: _font(14, height: 1.4, color: kGrey),
               ),
               const SizedBox(height: 16),
               Row(
@@ -288,15 +250,12 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(S.k('estimated_rate'), style: _font(12, color: kGrey)),
                       Text(
-                        isAr ? 'السعر التقديري' : 'Estimated Base Rate',
-                        style: GoogleFonts.manrope(fontSize: 12, color: kGrey),
-                      ),
-                      Text(
-                        '~${tech.hourlyRate} ${isAr ? 'ج.م' : 'EGP'}',
-                        style: GoogleFonts.manrope(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
+                        '~${tech.hourlyRate} ${S.k('egp')}',
+                        style: _font(
+                          20,
+                          weight: FontWeight.w800,
                           color: const Color(0xFF1F9D63),
                         ),
                       ),
@@ -305,17 +264,10 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(S.k('distance'), style: _font(12, color: kGrey)),
                       Text(
-                        isAr ? 'المسافة' : 'Distance',
-                        style: GoogleFonts.manrope(fontSize: 12, color: kGrey),
-                      ),
-                      Text(
-                        '${tech.distanceKm} ${isAr ? 'كم' : 'km'}',
-                        style: GoogleFonts.manrope(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: kNavy,
-                        ),
+                        '${tech.distanceKm} ${S.k('km')}',
+                        style: _font(20, weight: FontWeight.w800),
                       ),
                     ],
                   ),
@@ -332,11 +284,8 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   },
                   icon: const Icon(Icons.send_rounded, color: Colors.white),
                   label: Text(
-                    isAr ? 'إرسال الطلب لهذا الفني' : 'Request This Technician',
-                    style: GoogleFonts.manrope(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    S.t('Request This Technician', 'إرسال الطلب لهذا الفني'),
+                    style: _font(16, weight: FontWeight.w800, color: Colors.white),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: kNavy,
@@ -355,17 +304,15 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
     );
   }
 
-  /// إرسال الطلب مباشرة للفني المختار (من غير المساعد الذكي).
   Future<void> _requestThisTechnician(TechnicianModel tech) async {
     if (_isSending) return;
-    final isAr = appLocale.value.languageCode == 'ar';
     final profile = ProfileStore.instance;
 
     String? address = profile.defaultAddress?.address;
     if (address == null) {
       address = await askAddress(context);
       if (address == null || !mounted) return;
-      profile.addAddress('المنزل', address);
+      profile.addAddress(S.t('Home', 'المنزل'), address);
     }
 
     setState(() => _isSending = true);
@@ -374,12 +321,13 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
         service: tech.specialty,
         issue:
             widget.problemDiagnosis ??
-            (isAr
-                ? 'طلب خدمة ${tech.specialty}'
-                : 'Service request: ${tech.specialty}'),
+            S.t(
+              'Service request: ${tech.specialty}',
+              'طلب خدمة ${S.categoryLabel(tech.specialty)}',
+            ),
         urgency: 'Medium',
         address: address,
-        paymentMethod: 'كاش أو فيزا',
+        paymentMethod: 'Cash',
         technicianId: tech.id,
         technicianName: tech.name,
         technicianPhone: tech.phone,
@@ -388,9 +336,7 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isAr
-                ? 'تم إرسال الطلب إلى ${tech.name}'
-                : 'Request sent to ${tech.name}',
+            S.t('Request sent to ${tech.name}', 'تم إرسال الطلب إلى ${tech.name}'),
           ),
         ),
       );
@@ -399,7 +345,7 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isAr ? 'فشل إرسال الطلب: $e' : 'Failed to send request: $e',
+            S.t('Failed to send request: $e', 'فشل إرسال الطلب: $e'),
           ),
         ),
       );
@@ -411,22 +357,20 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
   Widget _buildFilterChip(String key, String label) {
     final selected = _selectedCategory == key;
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsetsDirectional.only(end: 8),
       child: FilterChip(
         selected: selected,
         label: Text(label),
-        labelStyle: GoogleFonts.manrope(
-          fontSize: 13,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        labelStyle: _font(
+          13,
+          weight: selected ? FontWeight.w700 : FontWeight.w500,
           color: selected ? Colors.white : kNavy,
         ),
         selectedColor: kNavy,
         backgroundColor: Colors.white,
         side: BorderSide(color: selected ? kNavy : kBorder, width: 1),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        onSelected: (val) {
-          setState(() => _selectedCategory = key);
-        },
+        onSelected: (_) => setState(() => _selectedCategory = key),
       ),
     );
   }
@@ -453,9 +397,9 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
             const SizedBox(width: 4),
             Text(
               label,
-              style: GoogleFonts.manrope(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              style: _font(
+                12,
+                weight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selected ? const Color(0xFF1B4FA8) : kGrey,
               ),
             ),
@@ -467,106 +411,137 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isAr = appLocale.value.languageCode == 'ar';
-    final technicians = _filteredTechnicians;
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, _) {
+        final technicians = _filteredTechnicians;
 
-    return Scaffold(
-      backgroundColor: kBg,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: kNavy),
-        title: Text(
-          isAr ? 'الفنيون القريبون' : 'Nearby Technicians',
-          style: GoogleFonts.manrope(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            color: kNavy,
-          ),
-        ),
-      ),
-      body: Column(
-        children: [
-          // شريط التخصصات
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _categories
-                    .map((c) => _buildFilterChip(c.$1, isAr ? c.$2 : c.$1))
-                    .toList(),
-              ),
+        return Scaffold(
+          backgroundColor: kBg,
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            iconTheme: const IconThemeData(color: kNavy),
+            title: Text(
+              S.k('nearby_technicians'),
+              style: _font(20, weight: FontWeight.w800),
             ),
           ),
-          // شريط الترتيب
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildSortButton(
-                    'ai',
-                    isAr ? 'ترشيح AI' : 'AI Match',
-                    Icons.auto_awesome,
+          body: Column(
+            children: [
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _categories
+                        .map(
+                          (c) => _buildFilterChip(
+                            c,
+                            c == 'All' ? S.k('all') : S.categoryLabel(c),
+                          ),
+                        )
+                        .toList(),
                   ),
-                  const SizedBox(width: 6),
-                  _buildSortButton(
-                    'distance',
-                    isAr ? 'الأقرب مسافة' : 'Closest',
-                    Icons.near_me_outlined,
-                  ),
-                  const SizedBox(width: 6),
-                  _buildSortButton(
-                    'rating',
-                    isAr ? 'الأعلى تقييماً' : 'Top Rated',
-                    Icons.star_border,
-                  ),
-                  const SizedBox(width: 6),
-                  _buildSortButton(
-                    'expert',
-                    isAr ? 'خبراء فقط' : 'Experts Only',
-                    Icons.workspace_premium_outlined,
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-          Divider(height: 1, color: kBorder.withValues(alpha: 0.6)),
-
-          // قائمة الفنيين
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: kNavy))
-                : technicians.isEmpty
-                ? Center(
-                    child: Text(
-                      isAr
-                          ? 'لا يوجد فنيون في هذا التخصص حالياً'
-                          : 'No technicians found for this filter',
-                      style: GoogleFonts.manrope(fontSize: 16, color: kGrey),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: technicians.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 14),
-                    itemBuilder: (context, i) {
-                      final tech = technicians[i];
-                      return _TechnicianItemCard(
-                        tech: tech,
-                        isAr: isAr,
-                        onTap: () => _showTechnicianDetails(tech),
-                        onRequest: () => _requestThisTechnician(tech),
-                      );
-                    },
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildSortButton(
+                        'ai',
+                        S.k('ai_match'),
+                        Icons.auto_awesome,
+                      ),
+                      const SizedBox(width: 6),
+                      _buildSortButton(
+                        'distance',
+                        S.k('closest'),
+                        Icons.near_me_outlined,
+                      ),
+                      const SizedBox(width: 6),
+                      _buildSortButton(
+                        'rating',
+                        S.k('top_rated'),
+                        Icons.star_border,
+                      ),
+                      const SizedBox(width: 6),
+                      _buildSortButton(
+                        'expert',
+                        S.k('expert_only'),
+                        Icons.workspace_premium_outlined,
+                      ),
+                    ],
                   ),
+                ),
+              ),
+              Divider(height: 1, color: kBorder.withValues(alpha: 0.6)),
+              Expanded(
+                child: _isLoading
+                    ? const Center(
+                        child: CircularProgressIndicator(color: kNavy),
+                      )
+                    : _loadError != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                S.t(
+                                  'Unable to load technicians: $_loadError',
+                                  'تعذر تحميل الفنيين: $_loadError',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: _font(14, color: kGrey),
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: _loadTechnicians,
+                                child: Text(S.k('retry')),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : technicians.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            S.t(
+                              'No available technicians found for this filter',
+                              'لا يوجد فنيون متاحون في هذا التخصص حالياً',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: _font(16, color: kGrey),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: technicians.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 14),
+                        itemBuilder: (context, i) {
+                          final tech = technicians[i];
+                          return _TechnicianItemCard(
+                            tech: tech,
+                            onTap: () => _showTechnicianDetails(tech),
+                            onRequest: () => _requestThisTechnician(tech),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -574,18 +549,17 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
 class _TechnicianItemCard extends StatelessWidget {
   const _TechnicianItemCard({
     required this.tech,
-    required this.isAr,
     required this.onTap,
     required this.onRequest,
   });
 
   final TechnicianModel tech;
-  final bool isAr;
   final VoidCallback onTap;
   final VoidCallback onRequest;
 
   @override
   Widget build(BuildContext context) {
+    final font = S.isAr ? 'Cairo' : 'Manrope';
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
@@ -612,18 +586,26 @@ class _TechnicianItemCard extends StatelessWidget {
                 CircleAvatar(
                   radius: 28,
                   backgroundColor: const Color(0xFFDCE9FF),
-                  child: Text(
-                    tech.name
-                        .split(' ')
-                        .map((p) => p.isNotEmpty ? p[0] : '')
-                        .take(2)
-                        .join(),
-                    style: GoogleFonts.manrope(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: kNavy,
-                    ),
-                  ),
+                  backgroundImage:
+                      tech.photoUrl != null && tech.photoUrl!.startsWith('http')
+                      ? NetworkImage(tech.photoUrl!)
+                      : null,
+                  child:
+                      tech.photoUrl == null || !tech.photoUrl!.startsWith('http')
+                      ? Text(
+                          tech.name
+                              .split(' ')
+                              .map((p) => p.isNotEmpty ? p[0] : '')
+                              .take(2)
+                              .join(),
+                          style: GoogleFonts.getFont(
+                            font,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: kNavy,
+                          ),
+                        )
+                      : null,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -635,7 +617,8 @@ class _TechnicianItemCard extends StatelessWidget {
                           Flexible(
                             child: Text(
                               tech.name,
-                              style: GoogleFonts.manrope(
+                              style: GoogleFonts.getFont(
+                                font,
                                 fontSize: 17,
                                 fontWeight: FontWeight.w800,
                                 color: kNavy,
@@ -660,8 +643,9 @@ class _TechnicianItemCard extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                isAr ? 'خبير معتمد' : 'Expert',
-                                style: GoogleFonts.manrope(
+                                S.t('Expert', 'خبير معتمد'),
+                                style: GoogleFonts.getFont(
+                                  font,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   color: const Color(0xFF8A5300),
@@ -673,8 +657,12 @@ class _TechnicianItemCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${tech.specialty} · ${tech.area}',
-                        style: GoogleFonts.manrope(fontSize: 13, color: kGrey),
+                        '${S.categoryLabel(tech.specialty)} · ${tech.area}',
+                        style: GoogleFonts.getFont(
+                          font,
+                          fontSize: 13,
+                          color: kGrey,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Row(
@@ -686,18 +674,14 @@ class _TechnicianItemCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '${tech.rating}',
-                            style: GoogleFonts.manrope(
+                            tech.ratingCount > 0
+                                ? '${tech.rating.toStringAsFixed(1)} (${tech.ratingCount})'
+                                : S.t('New', 'جديد'),
+                            style: GoogleFonts.getFont(
+                              font,
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
                               color: kNavy,
-                            ),
-                          ),
-                          Text(
-                            ' (${tech.ratingCount})',
-                            style: GoogleFonts.manrope(
-                              fontSize: 12,
-                              color: kGrey,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -708,8 +692,9 @@ class _TechnicianItemCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 3),
                           Text(
-                            '${tech.distanceKm} ${isAr ? 'كم' : 'km'}',
-                            style: GoogleFonts.manrope(
+                            '${tech.distanceKm} ${S.k('km')}',
+                            style: GoogleFonts.getFont(
+                              font,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: kGrey,
@@ -720,61 +705,20 @@ class _TechnicianItemCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                // نسبة توافق الـ AI
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEEF6FF),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                TextButton(
+                  onPressed: onRequest,
                   child: Text(
-                    '${tech.matchPercentage}%',
-                    style: GoogleFonts.manrope(
-                      fontSize: 14,
+                    S.t('Request', 'طلب'),
+                    style: GoogleFonts.getFont(
+                      font,
+                      fontSize: 13,
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF1B4FA8),
+                      color: kBlue,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            // سبب الترشيح
-            if (tech.matchReason.isNotEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F9FC),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.auto_awesome,
-                      color: Color(0xFF14B8D6),
-                      size: 15,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        tech.matchReason,
-                        style: GoogleFonts.manrope(
-                          fontSize: 12,
-                          color: const Color(0xFF1C3358),
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),

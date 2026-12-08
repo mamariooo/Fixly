@@ -28,6 +28,21 @@ const Color kIconBg = Color(0xFFDCE9FF);
 const Color kGreenBg = Color(0xFFDDF3E6);
 const Color kGreenText = Color(0xFF14733A);
 
+TextStyle _homeFont(
+  double size, {
+  FontWeight weight = FontWeight.w500,
+  Color color = kNavy,
+  double? letterSpacing,
+}) {
+  return GoogleFonts.getFont(
+    S.isAr ? 'Cairo' : 'Manrope',
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+    letterSpacing: letterSpacing,
+  );
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -37,33 +52,35 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
-  final List<Widget> _pages = [
-    const HomeTab(),
-    const ServicesTab(),
-    const BookingsTab(),
-    const MessagesTab(),
-    const ProfileTab(),
+  final List<Widget> _pages = const [
+    HomeTab(),
+    ServicesTab(),
+    BookingsTab(),
+    MessagesTab(),
+    ProfileTab(),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(index: _index, children: _pages),
-      ),
-      bottomNavigationBar: _BottomNav(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-      ),
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, _) {
+        return Scaffold(
+          backgroundColor: kBg,
+          body: SafeArea(
+            bottom: false,
+            child: IndexedStack(index: _index, children: _pages),
+          ),
+          bottomNavigationBar: _BottomNav(
+            currentIndex: _index,
+            onTap: (i) => setState(() => _index = i),
+          ),
+        );
+      },
     );
   }
 }
 
-// ============================================================
-// Bottom Navigation
-// ============================================================
 class _BottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -72,69 +89,61 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Locale>(
-      valueListenable: appLocale,
-      builder: (context, locale, _) {
-        final items = [
-          (Icons.home_outlined, S.home),
-          (Icons.grid_view_rounded, S.services),
-          (Icons.calendar_today_outlined, S.bookings),
-          (Icons.chat_bubble_outline, S.messages),
-          (Icons.person_outline, S.profile),
-        ];
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: kBorder, width: 0.8)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(
-                children: List.generate(items.length, (i) {
-                  final selected = i == currentIndex;
-                  final color = selected ? kNavy : kGrey;
-                  return Expanded(
-                    child: InkWell(
-                      onTap: () => onTap(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(items[i].$1, color: color, size: 26),
-                            const SizedBox(height: 6),
-                            Text(
-                              items[i].$2,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.manrope(
-                                fontSize: 12,
-                                fontWeight: selected
-                                    ? FontWeight.w800
-                                    : FontWeight.w600,
-                                color: color,
-                              ),
-                            ),
-                          ],
+    final items = [
+      (Icons.home_outlined, S.home),
+      (Icons.grid_view_rounded, S.services),
+      (Icons.calendar_today_outlined, S.bookings),
+      (Icons.chat_bubble_outline, S.messages),
+      (Icons.person_outline, S.profile),
+    ];
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: kBorder, width: 0.8)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: List.generate(items.length, (i) {
+              final selected = i == currentIndex;
+              final color = selected ? kNavy : kGrey;
+              return Expanded(
+                child: InkWell(
+                  onTap: () => onTap(i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(items[i].$1, color: color, size: 26),
+                        const SizedBox(height: 6),
+                        Text(
+                          items[i].$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _homeFont(
+                            12,
+                            weight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: color,
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  );
-                }),
-              ),
-            ),
+                  ),
+                ),
+              );
+            }),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
 
-// ============================================================
-// Home Tab
-// ============================================================
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
 
@@ -144,9 +153,10 @@ class HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<HomeTab> {
   final UserRepository _userRepo = UserRepository();
-  String _userName = 'Client';
-  String _location = 'Cairo';
+  String _userName = '';
+  String _location = '';
   List<TechnicianModel> _recommendedTechs = [];
+  bool _loadingTechs = true;
 
   @override
   void initState() {
@@ -156,9 +166,20 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadTechnicians() async {
-    final list = await DatabaseSeeder.instance.getTechnicians();
-    if (!mounted) return;
-    setState(() => _recommendedTechs = list);
+    try {
+      final list = await DatabaseSeeder.instance.getTechnicians(
+        onlyAvailable: true,
+      );
+      list.sort((a, b) => b.rating.compareTo(a.rating));
+      if (!mounted) return;
+      setState(() {
+        _recommendedTechs = list;
+        _loadingTechs = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingTechs = false);
+    }
   }
 
   Future<void> _loadUser() async {
@@ -184,18 +205,25 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
+    final displayName = _userName.isNotEmpty
+        ? _userName
+        : S.t('Client', 'عميلنا العزيز');
+    final displayLoc = _location.isNotEmpty
+        ? _location
+        : S.t('Cairo', 'القاهرة');
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Header(userName: _userName, location: _location),
+          _Header(userName: displayName, location: displayLoc),
           const SizedBox(height: 24),
           const _AiCard(),
           const SizedBox(height: 28),
           _SectionTitle(
-            title: 'Popular Services',
-            action: 'See all',
+            title: S.k('popular_services'),
+            action: S.k('see_all'),
             onTap: () {
               Navigator.push(
                 context,
@@ -207,8 +235,8 @@ class _HomeTabState extends State<HomeTab> {
           const _PopularServices(),
           const SizedBox(height: 28),
           _SectionTitle(
-            title: 'Recent Services',
-            action: 'History',
+            title: S.k('recent_services'),
+            action: S.k('history'),
             onTap: () {
               Navigator.push(
                 context,
@@ -227,41 +255,26 @@ class _HomeTabState extends State<HomeTab> {
                   padding: const EdgeInsets.all(18),
                   decoration: _cardDecoration(),
                   child: Text(
-                    'No past services yet',
-                    style: GoogleFonts.manrope(fontSize: 15, color: kGrey),
+                    S.k('no_past_services'),
+                    style: _homeFont(15, color: kGrey),
                   ),
                 );
               }
-              final b = past.first; // الأحدث (القائمة مرتبة تنازلياً)
-              const months = [
-                'Jan',
-                'Feb',
-                'Mar',
-                'Apr',
-                'May',
-                'Jun',
-                'Jul',
-                'Aug',
-                'Sep',
-                'Oct',
-                'Nov',
-                'Dec',
-              ];
-              final date =
-                  '${b.createdAt.day} ${months[b.createdAt.month - 1]}';
-              final price = b.price != null ? ' · ${b.price} EGP' : '';
+              final b = past.first;
+              final date = '${b.createdAt.day}/${b.createdAt.month}';
+              final price = b.price != null ? ' · ${b.price} ${S.egp}' : '';
               return _RecentServiceCard(
                 icon: b.icon,
-                title: b.issue.isEmpty ? b.service : b.issue,
-                subtitle: '${b.service} · $date$price',
-                status: b.status.label,
+                title: b.issue.isEmpty ? S.categoryLabel(b.service) : b.issue,
+                subtitle: '${S.categoryLabel(b.service)} · $date$price',
+                status: b.status.localizedLabel,
               );
             },
           ),
           const SizedBox(height: 28),
           _SectionTitle(
-            title: 'Recommended Technicians',
-            action: 'See all',
+            title: S.k('recommended_techs'),
+            action: S.k('see_all'),
             onTap: () {
               Navigator.push(
                 context,
@@ -272,20 +285,25 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
           const SizedBox(height: 14),
-          if (_recommendedTechs.isEmpty)
-            _TechnicianCard(
-              initials: 'AH',
-              name: 'Ahmed Hassan',
-              subtitle: 'AC Specialist · 4.9 · 1.2 km',
-              match: '98%',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const NearbyTechniciansScreen(),
-                  ),
-                );
-              },
+          if (_loadingTechs)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_recommendedTechs.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: _cardDecoration(),
+              child: Text(
+                S.t(
+                  'No available verified technicians yet.',
+                  'لا يوجد فنيون معتمدون متاحون حالياً.',
+                ),
+                style: _homeFont(14, color: kGrey),
+              ),
             )
           else
             ..._recommendedTechs
@@ -299,10 +317,13 @@ class _HomeTabState extends State<HomeTab> {
                           .map((p) => p.isNotEmpty ? p[0] : '')
                           .take(2)
                           .join(),
+                      photoUrl: tech.photoUrl,
                       name: tech.name,
                       subtitle:
-                          '${tech.specialty} · ${tech.rating} ★ · ${tech.distanceKm} km',
-                      match: '${tech.matchPercentage}%',
+                          '${S.categoryLabel(tech.specialty)} · ${tech.ratingCount > 0 ? '${tech.rating.toStringAsFixed(1)} ★' : S.t('New', 'جديد')} · ${tech.area}',
+                      badgeText: tech.isExpert
+                          ? S.t('Expert', 'خبير')
+                          : S.t('Verified', 'معتمد'),
                       onTap: () {
                         Navigator.push(
                           context,
@@ -323,7 +344,6 @@ class _HomeTabState extends State<HomeTab> {
   }
 }
 
-// ---------- Header ----------
 class _Header extends StatelessWidget {
   final String userName;
   final String location;
@@ -340,12 +360,8 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Good Morning, $userName',
-                style: GoogleFonts.manrope(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
+                '${S.k('good_morning')}، $userName',
+                style: _homeFont(24, weight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Row(
@@ -358,9 +374,9 @@ class _Header extends StatelessWidget {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'Your current location · $location',
+                      '${S.k('current_location')} · $location',
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
+                      style: _homeFont(14, color: kGrey),
                     ),
                   ),
                 ],
@@ -369,56 +385,64 @@ class _Header extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        InkWell(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const NotificationsScreen(
-                  audience: NotificationAudience.customer,
-                ),
+        ListenableBuilder(
+          listenable: NotificationStore.instance,
+          builder: (context, _) {
+            final unread = NotificationStore.instance.unreadCount(
+              NotificationAudience.customer,
+            );
+            return InkWell(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const NotificationsScreen(
+                      audience: NotificationAudience.customer,
+                    ),
+                  ),
+                );
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: kBorder.withValues(alpha: 0.6)),
+                    ),
+                    child: const Icon(
+                      Icons.notifications_none,
+                      color: kNavy,
+                      size: 26,
+                    ),
+                  ),
+                  if (unread > 0)
+                    Positioned(
+                      top: 13,
+                      right: 14,
+                      child: Container(
+                        width: 9,
+                        height: 9,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFE5322D),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             );
           },
-          borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: kBorder.withValues(alpha: 0.6)),
-                ),
-                child: const Icon(
-                  Icons.notifications_none,
-                  color: kNavy,
-                  size: 26,
-                ),
-              ),
-              Positioned(
-                top: 13,
-                right: 14,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFE5322D),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ],
     );
   }
 }
 
-// ---------- AI Card ----------
 class _AiCard extends StatefulWidget {
   const _AiCard();
 
@@ -472,11 +496,7 @@ class _AiCardState extends State<_AiCard> {
               const SizedBox(width: 10),
               Text(
                 label,
-                style: GoogleFonts.manrope(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+                style: _homeFont(16, weight: FontWeight.w700, color: Colors.white),
               ),
             ],
           ),
@@ -508,19 +528,13 @@ class _AiCardState extends State<_AiCard> {
           ),
           const SizedBox(height: 12),
           Text(
-            'What do you need help with?',
-            style: GoogleFonts.manrope(
-              fontSize: 25,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-            ),
+            S.k('what_help_with'),
+            style: _homeFont(24, weight: FontWeight.w800, color: Colors.white),
           ),
           const SizedBox(height: 18),
-
-          // Input
           Container(
             height: 76,
-            padding: const EdgeInsets.only(left: 22, right: 10),
+            padding: const EdgeInsetsDirectional.only(start: 22, end: 10),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
@@ -532,14 +546,11 @@ class _AiCardState extends State<_AiCard> {
                     controller: _ctrl,
                     textInputAction: TextInputAction.send,
                     onSubmitted: _openChat,
-                    style: GoogleFonts.manrope(fontSize: 17, color: kNavy),
+                    style: _homeFont(17),
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: 'Describe your problem...',
-                      hintStyle: GoogleFonts.manrope(
-                        fontSize: 17,
-                        color: kGrey,
-                      ),
+                      hintText: S.k('describe_problem_hint'),
+                      hintStyle: _homeFont(16, color: kGrey),
                     ),
                   ),
                 ),
@@ -564,12 +575,11 @@ class _AiCardState extends State<_AiCard> {
             ),
           ),
           const SizedBox(height: 14),
-
           Row(
             children: [
-              _actionButton(Icons.mic_none, 'Voice', _openVoice),
+              _actionButton(Icons.mic_none, S.k('voice'), _openVoice),
               const SizedBox(width: 14),
-              _actionButton(Icons.photo_camera_outlined, 'Image', () {
+              _actionButton(Icons.photo_camera_outlined, S.k('image'), () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -585,7 +595,6 @@ class _AiCardState extends State<_AiCard> {
   }
 }
 
-// ---------- Section title ----------
 class _SectionTitle extends StatelessWidget {
   final String title;
   final String? action;
@@ -602,11 +611,7 @@ class _SectionTitle extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.manrope(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: kNavy,
-            ),
+            style: _homeFont(22, weight: FontWeight.w800),
           ),
         ),
         if (action != null) ...[
@@ -615,11 +620,7 @@ class _SectionTitle extends StatelessWidget {
             onTap: onTap,
             child: Text(
               action!,
-              style: GoogleFonts.manrope(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: kBlue,
-              ),
+              style: _homeFont(16, weight: FontWeight.w700, color: kBlue),
             ),
           ),
         ],
@@ -628,7 +629,6 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-// ---------- Icon box ----------
 class _IconBox extends StatelessWidget {
   final IconData icon;
   const _IconBox(this.icon);
@@ -647,14 +647,13 @@ class _IconBox extends StatelessWidget {
   }
 }
 
-// ---------- Popular Services ----------
 class _PopularServices extends StatelessWidget {
   const _PopularServices();
 
   static const _services = [
     (Icons.bolt, 'Electrical'),
     (Icons.water_drop_outlined, 'Plumbing'),
-    (Icons.ac_unit, 'AC'),
+    (Icons.ac_unit, 'Air Conditioning'),
     (Icons.hardware, 'Carpentry'),
     (Icons.format_paint_outlined, 'Painting'),
   ];
@@ -668,11 +667,15 @@ class _PopularServices extends StatelessWidget {
         itemCount: _services.length,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (context, i) {
+          final cat = _services[i].$2;
           return InkWell(
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const ServicesScreen()),
+                MaterialPageRoute(
+                  builder: (context) =>
+                      NearbyTechniciansScreen(initialCategory: cat),
+                ),
               );
             },
             borderRadius: BorderRadius.circular(20),
@@ -688,12 +691,13 @@ class _PopularServices extends StatelessWidget {
                 children: [
                   _IconBox(_services[i].$1),
                   const SizedBox(height: 12),
-                  Text(
-                    _services[i].$2,
-                    style: GoogleFonts.manrope(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: kNavy,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      S.categoryLabel(cat),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _homeFont(15, weight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -706,7 +710,6 @@ class _PopularServices extends StatelessWidget {
   }
 }
 
-// ---------- Status chip ----------
 class _Chip extends StatelessWidget {
   final String text;
   const _Chip(this.text);
@@ -714,18 +717,14 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: kGreenBg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         text,
-        style: GoogleFonts.manrope(
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-          color: kGreenText,
-        ),
+        style: _homeFont(13, weight: FontWeight.w800, color: kGreenText),
       ),
     );
   }
@@ -737,7 +736,6 @@ BoxDecoration _cardDecoration() => BoxDecoration(
   border: Border.all(color: kBorder.withValues(alpha: 0.7)),
 );
 
-// ---------- Recent service ----------
 class _RecentServiceCard extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -776,18 +774,14 @@ class _RecentServiceCard extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.manrope(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: kNavy,
-                  ),
+                  style: _homeFont(18, weight: FontWeight.w800),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
+                  style: _homeFont(14, color: kGrey),
                 ),
               ],
             ),
@@ -800,19 +794,20 @@ class _RecentServiceCard extends StatelessWidget {
   }
 }
 
-// ---------- Technician card ----------
 class _TechnicianCard extends StatelessWidget {
   final String initials;
+  final String? photoUrl;
   final String name;
   final String subtitle;
-  final String match;
+  final String badgeText;
   final VoidCallback? onTap;
 
   const _TechnicianCard({
     required this.initials,
+    this.photoUrl,
     required this.name,
     required this.subtitle,
-    required this.match,
+    required this.badgeText,
     this.onTap,
   });
 
@@ -826,22 +821,19 @@ class _TechnicianCard extends StatelessWidget {
         decoration: _cardDecoration(),
         child: Row(
           children: [
-            Container(
-              width: 72,
-              height: 72,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: kIconBg,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                initials,
-                style: GoogleFonts.manrope(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: kNavy,
-                ),
-              ),
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: kIconBg,
+              backgroundImage:
+                  photoUrl != null && photoUrl!.startsWith('http')
+                  ? NetworkImage(photoUrl!)
+                  : null,
+              child: photoUrl == null || !photoUrl!.startsWith('http')
+                  ? Text(
+                      initials,
+                      style: _homeFont(20, weight: FontWeight.w700),
+                    )
+                  : null,
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -854,11 +846,7 @@ class _TechnicianCard extends StatelessWidget {
                         child: Text(
                           name,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.manrope(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: kNavy,
-                          ),
+                          style: _homeFont(19, weight: FontWeight.w800),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -874,13 +862,13 @@ class _TechnicianCard extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
+                    style: _homeFont(14, color: kGrey),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            _Chip(match),
+            _Chip(badgeText),
           ],
         ),
       ),

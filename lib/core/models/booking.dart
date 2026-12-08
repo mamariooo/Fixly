@@ -1,15 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-/// حالات الطلب والحجز (Booking & Order Statuses)
+import '../config/platform_config.dart';
+import '../l10n/app_strings.dart';
+
 enum BookingStatus {
-  pending, // بانتظار رد الفني
-  accepted, // قبل الفني الطلب وحدد السعر النهائي
-  rejected, // رفض الفني الطلب
-  onTheWay, // الفني في الطريق
-  inProgress, // جاري العمل
-  completed, // تم الانتهاء بنجاح
-  cancelled, // تم الإلغاء
+  pending,
+  accepted,
+  rejected,
+  onTheWay,
+  inProgress,
+  completed,
+  cancelled,
 }
 
 extension BookingStatusX on BookingStatus {
@@ -51,6 +53,8 @@ extension BookingStatusX on BookingStatus {
     }
   }
 
+  String get localizedLabel => S.isAr ? labelAr : label;
+
   bool get isActive =>
       this != BookingStatus.completed &&
       this != BookingStatus.cancelled &&
@@ -76,10 +80,14 @@ class Booking {
     this.photoUrls = const [],
     this.proposedPrice,
     this.price,
+    this.commissionRate,
+    this.commissionAmount,
+    this.technicianNetAmount,
     this.paymentMethod,
     this.paymentStatus = 'pending',
     this.status = BookingStatus.pending,
     this.rating,
+    this.technicianNotes,
   });
 
   final String id;
@@ -97,31 +105,56 @@ class Booking {
   final String? aiSummary;
   final bool needsExpert;
   final List<String> photoUrls;
-  int? proposedPrice; // السعر المحدد بواسطة الفني
-  int? price; // السعر النهائي المتفق عليه
-  String? paymentMethod; // 'Cash' أو 'Visa'
-  String paymentStatus; // 'pending' أو 'paid'
+  int? proposedPrice;
+  int? price;
+  double? commissionRate;
+  int? commissionAmount;
+  int? technicianNetAmount;
+  String? paymentMethod;
+  String paymentStatus;
   BookingStatus status;
   int? rating;
+  /// Optional notes the technician sends with the accepted quote.
+  String? technicianNotes;
+
+  /// Computes or returns stored commission breakdown for the current price.
+  CommissionBreakdown? get commissionBreakdown {
+    final p = price ?? proposedPrice;
+    if (p == null || p <= 0) return null;
+    if (commissionAmount != null && technicianNetAmount != null) {
+      return CommissionBreakdown(
+        grossPrice: p,
+        commissionRate: commissionRate ?? PlatformConfig.defaultCommissionRate,
+        commissionAmount: commissionAmount!,
+        technicianNetAmount: technicianNetAmount!,
+      );
+    }
+    return PlatformConfig.calculateCommission(
+      p,
+      overrideRate: commissionRate,
+    );
+  }
 
   IconData get icon {
-    switch (service) {
-      case 'Air Conditioning':
+    switch (service.toLowerCase()) {
+      case 'air conditioning':
+      case 'ac':
       case 'تكييف':
         return Icons.ac_unit;
-      case 'Plumbing':
+      case 'plumbing':
       case 'سباكة':
         return Icons.water_drop_outlined;
-      case 'Electrical':
+      case 'electrical':
       case 'كهرباء':
         return Icons.bolt;
-      case 'Emergency':
+      case 'emergency':
       case 'طوارئ':
         return Icons.warning_amber_rounded;
-      case 'Appliance Repair':
+      case 'appliance repair':
+      case 'appliances':
       case 'أجهزة منزلية':
         return Icons.settings_outlined;
-      case 'Carpentry':
+      case 'carpentry':
       case 'نجارة':
         return Icons.hardware;
       default:
@@ -129,35 +162,66 @@ class Booking {
     }
   }
 
+  static BookingStatus _parseStatus(String? raw) {
+    switch (raw?.trim()) {
+      case 'assigned':
+      case 'accepted':
+        return BookingStatus.accepted;
+      case 'rejected':
+        return BookingStatus.rejected;
+      case 'onTheWay':
+      case 'on_the_way':
+        return BookingStatus.onTheWay;
+      case 'inProgress':
+      case 'in_progress':
+        return BookingStatus.inProgress;
+      case 'completed':
+      case 'done':
+        return BookingStatus.completed;
+      case 'cancelled':
+      case 'canceled':
+        return BookingStatus.cancelled;
+      case 'pending':
+      default:
+        return BookingStatus.pending;
+    }
+  }
+
   factory Booking.fromMap(Map<String, dynamic> map, String docId) {
-    final rawStatus = map['status'] as String?;
-    final status = BookingStatus.values.firstWhere(
-      (e) => e.name == rawStatus,
-      orElse: () => BookingStatus.pending,
-    );
+    final status = _parseStatus(map['status'] as String?);
 
     final rawCreated = map['createdAt'];
     final createdAt = rawCreated is Timestamp
         ? rawCreated.toDate()
         : (rawCreated is DateTime ? rawCreated : DateTime.now());
 
-    final photos = (map['photoUrls'] as List?)
+    final photos =
+        (map['photoUrls'] as List?)
             ?.map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
             .toList() ??
-        (map['imageUrl'] != null ? [map['imageUrl'].toString()] : const <String>[]);
+        (map['imageUrl'] != null && map['imageUrl'].toString().isNotEmpty
+            ? [map['imageUrl'].toString()]
+            : const <String>[]);
 
     final priceVal = (map['price'] as num?)?.toInt();
     final proposedVal = (map['proposedPrice'] as num?)?.toInt() ?? priceVal;
 
     return Booking(
       id: docId,
-      service: (map['service'] as String?) ?? (map['category'] as String?) ?? 'General',
-      issue: (map['issue'] as String?) ?? (map['description'] as String?) ?? '',
+      service:
+          (map['service'] as String?) ??
+          (map['category'] as String?) ??
+          'General',
+      issue:
+          (map['issue'] as String?) ?? (map['description'] as String?) ?? '',
       urgency: (map['urgency'] as String?) ?? 'Medium',
       createdAt: createdAt,
       clientId: map['clientId'] as String? ?? map['customerId'] as String?,
-      clientName: map['clientName'] as String? ?? map['customerName'] as String?,
-      clientPhone: map['clientPhone'] as String? ?? map['customerPhone'] as String?,
+      clientName:
+          map['clientName'] as String? ?? map['customerName'] as String?,
+      clientPhone:
+          map['clientPhone'] as String? ?? map['customerPhone'] as String?,
       technicianId: map['technicianId'] as String?,
       technicianName: map['technicianName'] as String?,
       technicianPhone: map['technicianPhone'] as String?,
@@ -167,14 +231,28 @@ class Booking {
       photoUrls: photos,
       proposedPrice: proposedVal,
       price: priceVal ?? proposedVal,
+      commissionRate: (map['commissionRate'] as num?)?.toDouble(),
+      commissionAmount: (map['commissionAmount'] as num?)?.toInt(),
+      technicianNetAmount: (map['technicianNetAmount'] as num?)?.toInt(),
       paymentMethod: map['paymentMethod'] as String?,
       paymentStatus: (map['paymentStatus'] as String?) ?? 'pending',
       status: status,
       rating: (map['rating'] as num?)?.toInt(),
+      technicianNotes: map['technicianNotes'] as String?,
     );
   }
 
+  /// Writes canonical fields while maintaining backward-compatible aliases
+  /// (`clientId`/`customerId`, `service`/`category`, `issue`/`description`).
   Map<String, dynamic> toMap() {
+    final effectivePrice = price ?? proposedPrice;
+    final breakdown = effectivePrice != null && effectivePrice > 0
+        ? PlatformConfig.calculateCommission(
+            effectivePrice,
+            overrideRate: commissionRate,
+          )
+        : null;
+
     return {
       'service': service,
       'category': service,
@@ -198,11 +276,17 @@ class Booking {
       'photoUrls': photoUrls,
       'imageUrl': photoUrls.isNotEmpty ? photoUrls.first : null,
       'proposedPrice': proposedPrice ?? price,
-      'price': price ?? proposedPrice,
+      'price': effectivePrice,
+      if (breakdown != null) ...{
+        'commissionRate': breakdown.commissionRate,
+        'commissionAmount': breakdown.commissionAmount,
+        'technicianNetAmount': breakdown.technicianNetAmount,
+      },
       'paymentMethod': paymentMethod,
       'paymentStatus': paymentStatus,
       'status': status.name,
       'rating': rating,
+      'technicianNotes': technicianNotes,
     };
   }
 }

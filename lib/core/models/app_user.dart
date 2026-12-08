@@ -34,17 +34,20 @@ enum AccountStatus {
     }
   }
 
+  /// Missing or unknown statuses NEVER default to [AccountStatus.active].
   static AccountStatus fromFirestore(String? value) {
-    switch (value) {
-      case 'pending_approval':
-        return AccountStatus.pendingApproval;
+    switch (value?.trim().toLowerCase()) {
+      case 'active':
+      case 'approved':
+        return AccountStatus.active;
       case 'rejected':
         return AccountStatus.rejected;
       case 'suspended':
         return AccountStatus.suspended;
-      case 'active':
+      case 'pending_approval':
+      case 'pending':
       default:
-        return AccountStatus.active;
+        return AccountStatus.pendingApproval;
     }
   }
 }
@@ -55,7 +58,7 @@ class AppUser {
   final String fullName;
   final String? phone;
   final String? photoUrl;
-  final UserRole role; // الدور الأساسي أو الحالي
+  final UserRole role;
   final AccountStatus accountStatus;
   final bool isProfileComplete;
   final List<String> authProviders;
@@ -63,19 +66,19 @@ class AppUser {
   final DateTime? createdAt;
   final DateTime? lastLoginAt;
 
-  // ===== إضافات دعم العميل + الفني في نفس الوقت (Dual Role) =====
-  final bool isClient; // هل الحساب مؤهل كعميل (افتراضي: true)
-  final bool isTechnician; // هل الحساب مسجل أيضاً كفني
-  final UserRole activeRole; // الوضع النشط حالياً (client أو technician)
-  final String? technicianSpecialty; // تخصص الفني إن وجد (AC, Plumbing, etc.)
-  final bool isExpert; // هل الفني خبير معتمد
-  final double rating; // تقييم الفني
-  final int ratingCount; // عدد التقييمات
-  final int hourlyRate; // سعر الساعة / المصنعية التقديرية بالجنيه
-  final String? bio; // نبذة عن الفني
+  // Dual-role support (Client + approved Technician)
+  final bool isClient;
+  final bool isTechnician;
+  final UserRole activeRole;
+  final String? technicianSpecialty;
+  final bool isExpert;
+  final double rating;
+  final int ratingCount;
+  final int hourlyRate;
+  final String? bio;
   final double? latitude;
   final double? longitude;
-  final bool isAvailable; // هل الفني متاح لاستقبال طلبات الآن
+  final bool isAvailable;
 
   const AppUser({
     required this.uid,
@@ -95,7 +98,7 @@ class AppUser {
     this.activeRole = UserRole.client,
     this.technicianSpecialty,
     this.isExpert = false,
-    this.rating = 4.8,
+    this.rating = 0.0,
     this.ratingCount = 0,
     this.hourlyRate = 180,
     this.bio,
@@ -104,17 +107,19 @@ class AppUser {
     this.isAvailable = true,
   });
 
-  /// هل الحساب يدعم الدورين معاً (عميل وفني في نفس الوقت)
   bool get isDualRole => isClient && isTechnician;
 
   bool get canOperateAsClient => isClient;
 
   bool get canOperateAsTechnician =>
       isTechnician && accountStatus == AccountStatus.active;
-  bool get isAdmin => role == UserRole.admin || activeRole == UserRole.admin;
+
+  bool get isAdmin =>
+      role == UserRole.admin && accountStatus == AccountStatus.active;
 
   bool get isPendingTechnician =>
       isTechnician && accountStatus == AccountStatus.pendingApproval;
+
   AppUser copyWith({
     String? uid,
     String? email,
@@ -171,13 +176,32 @@ class AppUser {
 
   factory AppUser.fromMap(Map<String, dynamic> map, String docId) {
     final role = UserRole.fromJson(map['role'] as String?);
-    final activeRole = map['activeRole'] != null
-        ? UserRole.fromJson(map['activeRole'] as String?)
-        : role;
-
     final isTech =
         (map['isTechnician'] as bool?) ?? (role == UserRole.technician);
-    final isCli = (map['isClient'] as bool?) ?? true;
+    final isCli = (map['isClient'] as bool?) ?? (role != UserRole.admin);
+
+    // Legacy client docs created without accountStatus remain usable as clients,
+    // while any technician or unknown status defaults safely to pendingApproval.
+    final rawStatus = map['accountStatus'] as String?;
+    final AccountStatus accountStatus;
+    if (rawStatus == null && !isTech && role == UserRole.client) {
+      accountStatus = AccountStatus.active;
+    } else {
+      accountStatus = AccountStatus.fromFirestore(rawStatus);
+    }
+
+    var activeRole = map['activeRole'] != null
+        ? UserRole.fromJson(map['activeRole'] as String?)
+        : role;
+    // Never allow activeRole=technician if account is not active technician
+    if (activeRole == UserRole.technician &&
+        (!isTech || accountStatus != AccountStatus.active)) {
+      activeRole = UserRole.client;
+    }
+    // Never allow activeRole=admin unless primary role is admin
+    if (activeRole == UserRole.admin && role != UserRole.admin) {
+      activeRole = UserRole.client;
+    }
 
     return AppUser(
       uid: (map['uid'] as String?) ?? docId,
@@ -186,9 +210,7 @@ class AppUser {
       phone: map['phone'] as String?,
       photoUrl: map['photoUrl'] as String?,
       role: role,
-      accountStatus: AccountStatus.fromFirestore(
-        map['accountStatus'] as String?,
-      ),
+      accountStatus: accountStatus,
       isProfileComplete: (map['isProfileComplete'] as bool?) ?? false,
       authProviders: List<String>.from(map['authProviders'] ?? const []),
       area: map['area'] as String?,
@@ -200,7 +222,7 @@ class AppUser {
       technicianSpecialty:
           map['technicianSpecialty'] as String? ?? map['specialty'] as String?,
       isExpert: (map['isExpert'] as bool?) ?? false,
-      rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
+      rating: (map['rating'] as num?)?.toDouble() ?? 0.0,
       ratingCount: (map['ratingCount'] as num?)?.toInt() ?? 0,
       hourlyRate: (map['hourlyRate'] as num?)?.toInt() ?? 180,
       bio: map['bio'] as String?,

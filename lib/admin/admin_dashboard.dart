@@ -1,12 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../core/database/firestore_paths.dart';
 import '../core/models/admin_models.dart';
 import 'admin_home.dart';
 import 'admin_theme.dart';
 import 'admin_widgets.dart';
 
-/// Admin → Dashboard connected to Cloud Firestore.
+/// Admin -> Dashboard connected to Cloud Firestore.
 class AdminDashboardPage extends StatefulWidget {
   final VoidCallback? onOpenMenu;
 
@@ -122,95 +123,139 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     final db = FirebaseFirestore.instance;
 
     return StreamBuilder<QuerySnapshot>(
-      stream: db.collection('users').snapshots(),
+      stream: db.collection(FirestorePaths.users).snapshots(),
       builder: (context, usersSnap) {
         return StreamBuilder<QuerySnapshot>(
-          stream: db.collection('technicianProfiles').snapshots(),
+          stream: db.collection(FirestorePaths.technicianProfiles).snapshots(),
           builder: (context, techSnap) {
             return StreamBuilder<QuerySnapshot>(
-              stream: db.collection('service_requests').snapshots(),
+              stream: db.collection(FirestorePaths.serviceRequests).snapshots(),
               builder: (context, reqSnap) {
-                final usersDocs = usersSnap.data?.docs ?? const [];
-                final techDocs = techSnap.data?.docs ?? const [];
-                final reqDocs = reqSnap.data?.docs ?? const [];
+                return StreamBuilder<QuerySnapshot>(
+                  stream: db
+                      .collection(FirestorePaths.interactions)
+                      .snapshots(),
+                  builder: (context, aiSnap) {
+                    final usersDocs = usersSnap.data?.docs ?? const [];
+                    final techDocs = techSnap.data?.docs ?? const [];
+                    final reqDocs = reqSnap.data?.docs ?? const [];
+                    final aiDocs = aiSnap.data?.docs ?? const [];
 
-                final metrics = AdminDashboardMetrics.fromSnapshots(
-                  usersDocs: usersDocs,
-                  techDocs: techDocs,
-                  reqDocs: reqDocs,
-                );
+                    final metrics = AdminDashboardMetrics.fromSnapshots(
+                      usersDocs: usersDocs,
+                      techDocs: techDocs,
+                      reqDocs: reqDocs,
+                    );
 
-                final formattedRevenue = isAr
-                    ? '${metrics.totalRevenue.toStringAsFixed(0)} ج.م'
-                    : '${metrics.totalRevenue.toStringAsFixed(0)} EGP';
+                    double confSum = 0;
+                    int confCount = 0;
+                    for (final d in aiDocs) {
+                      final data = d.data() as Map<String, dynamic>? ?? {};
+                      if (data['isOutOfScope'] == true) continue;
+                      final c = (data['confidence'] as num?)?.toDouble();
+                      if (c != null) {
+                        confSum += c;
+                        confCount++;
+                      }
+                    }
+                    final aiConfidenceText = confCount > 0
+                        ? '${((confSum / confCount) * 100).toStringAsFixed(1)}%'
+                        : '—';
 
-                return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(pad, 28, pad, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AdminPageHeader(
-                        title: tr('Dashboard', 'لوحة التحكم'),
-                        subtitle: _dateLine(),
-                        onOpenMenu: widget.onOpenMenu,
-                        actions: [
-                          SizedBox(
-                            width: narrow ? double.infinity : 240,
-                            child: _searchBox(),
-                          ),
-                          HeaderPill(tr('Last 30 days', 'آخر 30 يومًا')),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      AutoFitGrid(
-                        minItemWidth: 170,
+                    final formattedRevenue = isAr
+                        ? '${metrics.totalRevenue.toStringAsFixed(0)} ج.م'
+                        : '${metrics.totalRevenue.toStringAsFixed(0)} EGP';
+                    final formattedCommission = isAr
+                        ? '${metrics.totalPlatformCommission.toStringAsFixed(0)} ج.م'
+                        : '${metrics.totalPlatformCommission.toStringAsFixed(0)} EGP';
+
+                    return SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(pad, 28, pad, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          KpiCard(
-                            label: tr('Total customers', 'إجمالي العملاء'),
-                            value: '${metrics.totalCustomers}',
+                          AdminPageHeader(
+                            title: tr('Dashboard', 'لوحة التحكم'),
+                            subtitle: _dateLine(),
+                            onOpenMenu: widget.onOpenMenu,
+                            actions: [
+                              SizedBox(
+                                width: narrow ? double.infinity : 240,
+                                child: _searchBox(),
+                              ),
+                              HeaderPill(tr('Live Firestore', 'بيانات مباشرة')),
+                            ],
                           ),
-                          KpiCard(
-                            label: tr('Total technicians', 'إجمالي الفنيين'),
-                            value: '${metrics.totalTechnicians}',
+                          const SizedBox(height: 20),
+                          AutoFitGrid(
+                            minItemWidth: 170,
+                            children: [
+                              KpiCard(
+                                label: tr('Total customers', 'إجمالي العملاء'),
+                                value: '${metrics.totalCustomers}',
+                              ),
+                              KpiCard(
+                                label: tr(
+                                  'Approved technicians',
+                                  'الفنيون المعتمدون',
+                                ),
+                                value: '${metrics.totalTechnicians}',
+                              ),
+                              KpiCard(
+                                label: tr('Active jobs', 'الطلبات النشطة'),
+                                value: '${metrics.activeJobs}',
+                                note: tr('live right now', 'مباشر الآن'),
+                              ),
+                              KpiCard(
+                                label: tr(
+                                  'Completed jobs',
+                                  'الطلبات المكتملة',
+                                ),
+                                value: '${metrics.completedJobs}',
+                              ),
+                              KpiCard(
+                                label: tr('Completed volume', 'إجمالي الخدمات'),
+                                value: formattedRevenue,
+                              ),
+                              KpiCard(
+                                label: tr(
+                                  'Platform commission',
+                                  'عمولة المنصة',
+                                ),
+                                value: formattedCommission,
+                              ),
+                              KpiCard(
+                                label: tr('Average rating', 'متوسط التقييم'),
+                                value: metrics.avgRating,
+                              ),
+                              KpiCard(
+                                label: tr(
+                                  'Avg AI confidence',
+                                  'متوسط ثقة AI',
+                                ),
+                                value: aiConfidenceText,
+                                dark: true,
+                              ),
+                            ],
                           ),
-                          KpiCard(
-                            label: tr('Active jobs', 'الطلبات النشطة'),
-                            value: '${metrics.activeJobs}',
-                            note: tr('live right now', 'مباشر الآن'),
-                          ),
-                          KpiCard(
-                            label: tr('Completed jobs', 'الطلبات المكتملة'),
-                            value: '${metrics.completedJobs}',
-                          ),
-                          KpiCard(
-                            label: tr('Revenue', 'الإيرادات'),
-                            value: formattedRevenue,
-                          ),
-                          KpiCard(
-                            label: tr('Average rating', 'متوسط التقييم'),
-                            value: metrics.avgRating,
-                          ),
-                          KpiCard(
-                            label: tr('AI accuracy', 'دقة الذكاء الاصطناعي'),
-                            value: '92.4%',
-                            dark: true,
+                          const SizedBox(height: 20),
+                          AutoFitGrid(
+                            minItemWidth: 340,
+                            children: [
+                              _bookingsCard(reqDocs),
+                              _servicesCard(
+                                metrics.serviceCounts,
+                                reqDocs.length,
+                              ),
+                              _areasCard(metrics.areaCounts),
+                              _techniciansCard(techDocs),
+                              _satisfactionCard(metrics),
+                            ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: 20),
-                      AutoFitGrid(
-                        minItemWidth: 340,
-                        children: [
-                          _bookingsCard(reqDocs),
-                          _revenueCard(metrics.totalRevenue),
-                          _servicesCard(metrics.serviceCounts, reqDocs.length),
-                          _areasCard(metrics.areaCounts),
-                          _techniciansCard(techDocs),
-                          _satisfactionCard(metrics),
-                        ],
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 );
               },
             );
@@ -226,7 +271,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         : reqDocs.where((doc) {
             final data = doc.data() as Map<String, dynamic>? ?? {};
             final text =
-                '${data['category'] ?? ''} ${data['title'] ?? ''} ${data['status'] ?? ''}'
+                '${data['category'] ?? ''} ${data['service'] ?? ''} ${data['issue'] ?? ''} ${data['status'] ?? ''}'
                     .toLowerCase();
             return text.contains(_searchQuery.toLowerCase());
           }).toList();
@@ -257,7 +302,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           children: [
                             Expanded(
                               child: Text(
-                                (data['category'] ?? data['title'] ?? doc.id)
+                                (data['issue'] ??
+                                        data['category'] ??
+                                        data['service'] ??
+                                        doc.id)
                                     .toString(),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -276,45 +324,6 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   ),
               ],
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _revenueCard(double totalRevenue) {
-    final months = isAr
-        ? ['مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر']
-        : ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'];
-    final base = totalRevenue > 0 ? (totalRevenue / 6).clamp(20.0, 148.0) : 0.0;
-    final heights = [
-      base * 0.5,
-      base * 0.65,
-      base * 0.6,
-      base * 0.8,
-      base * 0.9,
-      base,
-    ];
-
-    return AdminCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CardTitle(
-            tr('Revenue', 'الإيرادات'),
-            caption: tr('EGP', 'جنيه مصري'),
-          ),
-          BarColumns(
-            height: 170,
-            bars: [
-              for (var i = 0; i < 6; i++)
-                BarColumn(
-                  months[i],
-                  heights[i],
-                  i == 5 ? A.navy : A.blueSoft,
-                  emphasized: i == 5,
-                ),
-            ],
-          ),
         ],
       ),
     );
@@ -399,7 +408,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             flexes: flexes,
             cells: [
               thText(tr('Technician', 'الفني')),
-              thText(tr('Jobs', 'الطلبات')),
+              thText(tr('Reviews', 'التقييمات')),
               thText(tr('Rating', 'التقييم')),
               thText(tr('Status', 'الحالة')),
             ],
@@ -425,7 +434,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                         (data['fullName'] ?? data['name'] ?? 'Technician')
                             .toString(),
                       ),
-                      tdText((data['completedJobs'] ?? 0).toString()),
+                      tdText((data['ratingCount'] ?? 0).toString()),
                       tdText(
                         ((data['rating'] as num?)?.toDouble() ?? 0.0)
                             .toStringAsFixed(1),

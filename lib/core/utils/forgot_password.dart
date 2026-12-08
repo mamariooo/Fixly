@@ -1,32 +1,31 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/auth_service.dart';
-
 import 'validators.dart';
 
 Future<void> showForgotPasswordDialog(BuildContext context) async {
   final ctrl = TextEditingController();
   String? error;
-
   bool sending = false;
 
   final sent = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('Reset password'),
+        title: Text(S.k('reset_password')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Enter your email and we will send a reset link.'),
+            Text(S.k('reset_password_desc')),
             const SizedBox(height: 12),
             TextField(
               controller: ctrl,
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
-                hintText: 'Email',
+                hintText: S.k('email'),
                 errorText: error,
               ),
             ),
@@ -35,7 +34,7 @@ Future<void> showForgotPasswordDialog(BuildContext context) async {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(S.k('cancel')),
           ),
           TextButton(
             onPressed: sending
@@ -56,25 +55,34 @@ Future<void> showForgotPasswordDialog(BuildContext context) async {
                     } on FirebaseAuthException catch (ex) {
                       setState(() {
                         sending = false;
-                        error = ex.message ?? 'Unable to send reset link.';
+                        error =
+                            ex.message ??
+                            S.t(
+                              'Unable to send reset link.',
+                              'تعذر إرسال رابط إعادة التعيين.',
+                            );
                       });
                     } catch (_) {
                       setState(() {
                         sending = false;
-                        error = 'Unable to send reset link.';
+                        error = S.t(
+                          'Unable to send reset link.',
+                          'تعذر إرسال رابط إعادة التعيين.',
+                        );
                       });
                     }
                   },
-            child: Text(sending ? 'Sending...' : 'Send'),
+            child: Text(sending ? S.k('sending') : S.k('send')),
           ),
         ],
       ),
     ),
   );
+  ctrl.dispose();
 
   if (sent == true && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Reset link sent. Check your inbox.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(S.k('reset_link_sent'))));
   }
 }

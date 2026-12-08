@@ -1,20 +1,24 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../Splash/welcome_to_fixly.dart';
+import '../core/database/user_repository.dart';
 import '../core/services/auth_service.dart';
 import '../main.dart';
 import 'admin_ai_monitoring.dart';
 import 'admin_dashboard.dart';
+import 'admin_login.dart';
+import 'admin_support.dart';
 import 'admin_technician.dart';
 import 'admin_theme.dart';
 
-enum AdminPage { dashboard, technicians, aiMonitoring }
+enum AdminPage { dashboard, technicians, support, aiMonitoring }
 
 class _NavItem {
   final IconData icon;
   final String en;
   final String ar;
-  final AdminPage? page; // null → "Not part of this prototype"
+  final AdminPage? page;
   final bool accent;
 
   const _NavItem(this.icon, this.en, this.ar, this.page, {this.accent = false});
@@ -27,19 +31,18 @@ const _navItems = <_NavItem>[
     'لوحة التحكم',
     AdminPage.dashboard,
   ),
-  _NavItem(Icons.person_outline_rounded, 'Customers', 'العملاء', null),
   _NavItem(
     Icons.build_outlined,
     'Technicians',
     'الفنيون',
     AdminPage.technicians,
   ),
-  _NavItem(Icons.calendar_today_outlined, 'Bookings', 'الحجوزات', null),
-  _NavItem(Icons.format_list_bulleted_rounded, 'Services', 'الخدمات', null),
-  _NavItem(Icons.warning_amber_rounded, 'Complaints', 'الشكاوى', null),
-  _NavItem(Icons.payments_outlined, 'Payments', 'المدفوعات', null),
-  _NavItem(Icons.star_outline_rounded, 'Reviews', 'التقييمات', null),
-  _NavItem(Icons.bar_chart_rounded, 'Analytics', 'التحليلات', null),
+  _NavItem(
+    Icons.support_agent_rounded,
+    'Support & Complaints',
+    'الدعم والشكاوى',
+    AdminPage.support,
+  ),
   _NavItem(
     Icons.auto_awesome_outlined,
     'AI Monitoring',
@@ -47,11 +50,9 @@ const _navItems = <_NavItem>[
     AdminPage.aiMonitoring,
     accent: true,
   ),
-  _NavItem(Icons.settings_outlined, 'Settings', 'الإعدادات', null),
 ];
 
-/// Admin shell: sidebar (permanent on wide screens, drawer on narrow ones)
-/// + the currently selected page.
+/// Admin shell with verified-admin guard + sidebar + selected page.
 class AdminHome extends StatefulWidget {
   const AdminHome({super.key});
 
@@ -62,10 +63,40 @@ class AdminHome extends StatefulWidget {
 class _AdminHomeState extends State<AdminHome> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   AdminPage _page = AdminPage.dashboard;
+  bool _checkingAuth = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _verifyAdminSession();
+  }
+
+  Future<void> _verifyAdminSession() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _redirectToLogin();
+      return;
+    }
+    final ok = await UserRepository().isVerifiedAdmin(user);
+    if (!mounted) return;
+    if (!ok) {
+      await AuthService().signOut();
+      if (!mounted) return;
+      _redirectToLogin();
+      return;
+    }
+    setState(() => _checkingAuth = false);
+  }
+
+  void _redirectToLogin() {
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+    );
+  }
 
   void _select(AdminPage page) {
     setState(() => _page = page);
-    // Close the drawer when it is open (narrow layout).
     if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
       Navigator.of(context).pop();
     }
@@ -143,14 +174,6 @@ class _AdminHomeState extends State<AdminHome> {
                           onTap: () {
                             if (item.page != null) {
                               _select(item.page!);
-                            } else {
-                              showAdminToast(
-                                context,
-                                tr(
-                                  'Not part of this prototype',
-                                  'غير متاحة في هذه النسخة التجريبية',
-                                ),
-                              );
                             }
                           },
                         ),
@@ -174,6 +197,13 @@ class _AdminHomeState extends State<AdminHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (_checkingAuth) {
+      return const Scaffold(
+        backgroundColor: A.bg,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return ValueListenableBuilder<Locale>(
       valueListenable: appLocale,
       builder: (context, _, _) {
@@ -192,6 +222,9 @@ class _AdminHomeState extends State<AdminHome> {
                 break;
               case AdminPage.technicians:
                 content = AdminTechniciansPage(onOpenMenu: menu);
+                break;
+              case AdminPage.support:
+                content = AdminSupportPage(onOpenMenu: menu);
                 break;
               case AdminPage.aiMonitoring:
                 content = AdminAiMonitoringPage(onOpenMenu: menu);
@@ -276,8 +309,6 @@ class _SideTile extends StatelessWidget {
   }
 }
 
-/// Shared page header: menu button (narrow), title/subtitle, extra widgets,
-/// and the EN | AR switch.
 class AdminPageHeader extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -360,7 +391,6 @@ class AdminPageHeader extends StatelessWidget {
   }
 }
 
-/// "EN | AR" pill, wired to the app-wide language switch.
 class LanguageToggle extends StatelessWidget {
   const LanguageToggle({super.key});
 
@@ -403,7 +433,6 @@ class LanguageToggle extends StatelessWidget {
   }
 }
 
-/// White rounded "pill" box used for the period selector.
 class HeaderPill extends StatelessWidget {
   final String text;
   const HeaderPill(this.text, {super.key});

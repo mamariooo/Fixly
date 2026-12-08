@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'Splash/Splash.dart';
 import 'admin/admin_login.dart';
@@ -13,41 +13,58 @@ import 'home/Dashboard_Technician/technician_home_screen.dart';
 import 'home/home.dart';
 import 'home/nearby_technicians_screen.dart';
 
-final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('ar'));
+const String _kPrefLocaleKey = 'app_language_code';
 
-void changeLanguage(String languageCode) {
+final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('ar'));
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
+Future<void> changeLanguage(String languageCode) async {
   if (languageCode != 'ar' && languageCode != 'en') {
     return;
   }
 
   if (appLocale.value.languageCode != languageCode) {
     appLocale.value = Locale(languageCode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kPrefLocaleKey, languageCode);
+    } catch (_) {}
   }
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Load optional .env before any service that reads Supabase / platform config.
+  try {
+    await dotenv.load(fileName: '.env', isOptional: true);
+  } catch (e) {
+    debugPrint('dotenv load notice: $e');
+  }
+
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final savedLang = prefs.getString(_kPrefLocaleKey);
+    if (savedLang == 'en' || savedLang == 'ar') {
+      appLocale.value = Locale(savedLang!);
+    }
+  } catch (e) {
+    debugPrint('Locale prefs notice: $e');
+  }
+
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
-    // Initialize Google Sign-In
-    await GoogleSignIn.instance.initialize(
-      serverClientId: '998174646288-0sc6rvmk1b3qu36ln995acifec1fq7n4.apps.googleusercontent.com',
-    );
+    // GoogleSignIn.initialize is called once from AuthService only.
+    // Calling it twice (main + AuthService) is undefined behavior on
+    // google_sign_in 7.x and can surface as Account reauth failed.
 
-    // زرع الفنيين الافتراضيين في الخلفية
-    DatabaseSeeder.instance.seedIfNeeded();
+    // Only seeds demo technicians in debug mode when ENABLE_DEMO_SEED=true.
+    await DatabaseSeeder.instance.seedIfNeeded();
   } catch (e) {
-    debugPrint('Firebase / Google init notice: $e');
-  }
-
-  try {
-    await dotenv.load(fileName: '.env', isOptional: true);
-  } catch (e) {
-    debugPrint('dotenv notice: $e');
+    debugPrint('Firebase init notice: $e');
   }
 
   runApp(const MyApp());
@@ -64,18 +81,16 @@ class MyApp extends StatelessWidget {
         final isArabic = locale.languageCode == 'ar';
 
         return MaterialApp(
+          navigatorKey: rootNavigatorKey,
           debugShowCheckedModeBanner: false,
           title: 'Fixly',
           locale: locale,
           supportedLocales: const [Locale('ar'), Locale('en')],
-
-          // إعدادات الترجمة الداخلية في Flutter
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-
           theme: ThemeData(
             useMaterial3: true,
             scaffoldBackgroundColor: const Color(0xFFF6F8FC),
@@ -83,21 +98,15 @@ class MyApp extends StatelessWidget {
                 ? GoogleFonts.cairoTextTheme()
                 : GoogleFonts.manropeTextTheme(),
           ),
-
           builder: (context, child) {
             return Directionality(
               textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
               child: child ?? const SizedBox.shrink(),
             );
           },
-
-          // نقطة البداية
           home: const FixlyApp(),
-
-          // مسارات التطبيق (End Points) المخصصة
           routes: {
-            '/admin': (context) =>
-                const AdminLoginScreen(), // Endpoint خاص بالأدمن
+            '/admin': (context) => const AdminLoginScreen(),
             '/home': (context) => const HomeScreen(),
             '/technician': (context) => const TechnicianHomeScreen(),
             '/nearby': (context) => const NearbyTechniciansScreen(),

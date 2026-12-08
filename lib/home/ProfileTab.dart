@@ -1,19 +1,22 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../Login/Login.dart';
-import '../core/database/firestore_paths.dart';
 import '../core/database/user_repository.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/models/app_user.dart';
 import '../core/services/auth_service.dart';
 import '../core/services/notification_store.dart';
+import '../core/services/storage_service.dart';
+import '../core/services/technician_application_store.dart';
+import '../core/utils/address_dialog.dart';
 import '../core/utils/validators.dart';
 import '../main.dart';
-import 'Dashboard_Technician/technician_home_screen.dart'
-    hide kNavy, kGrey, kBg, kBorder, kBlue;
-import '../core/utils/address_dialog.dart';
+import 'Dashboard_Technician/technician_home_screen.dart';
 import 'Profile_pages.dart';
 import 'notification_screen.dart';
 
@@ -23,7 +26,6 @@ const Color _redBg = Color(0xFFFDE2E1);
 const Color _redText = Color(0xFFB42318);
 const Color _chevron = Color(0xFF8A94A6);
 
-/// تاب "Profile" (بيتحط جوه الـ Bottom Nav في HomeScreen)
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
 
@@ -37,20 +39,34 @@ class _ProfileTabState extends State<ProfileTab> {
 
   String _name = 'Client';
   String _phone = '';
+  String _area = '';
+  String? _photoUrl;
   bool _isTechnician = false;
   bool _canOperateTech = false;
   bool _techPending = false;
+  bool _techRejected = false;
+
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.w500,
+    Color color = kNavy,
+  }) {
+    return GoogleFonts.getFont(
+      S.isAr ? 'Cairo' : 'Manrope',
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+    );
+  }
 
   String get _phoneDisplay {
-    if (_phone.isEmpty) return 'No phone added';
+    if (_phone.isEmpty) return S.t('No phone added', 'لم يتم إضافة هاتف');
     final digits = _phone.replaceAll(RegExp(r'\D'), '');
     if (digits.startsWith('20') && digits.length == 12) {
       return '+20 ${digits.substring(2)}';
     }
     return '+20 ${digits.replaceFirst(RegExp(r'^0'), '')}';
   }
-
-  String _language = appLocale.value.languageCode == 'ar' ? 'AR' : 'EN';
 
   String get _initials {
     final parts = _name.trim().split(RegExp(r'\s+'));
@@ -85,9 +101,14 @@ class _ProfileTabState extends State<ProfileTab> {
       if (appUser.phone != null && appUser.phone!.trim().isNotEmpty) {
         _phone = appUser.phone!.trim();
       }
+      if (appUser.area != null && appUser.area!.trim().isNotEmpty) {
+        _area = appUser.area!.trim();
+      }
+      _photoUrl = appUser.photoUrl;
       _isTechnician = appUser.isTechnician;
       _canOperateTech = appUser.canOperateAsTechnician;
       _techPending = appUser.isPendingTechnician;
+      _techRejected = appUser.accountStatus == AccountStatus.rejected;
     });
   }
 
@@ -100,25 +121,31 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  void _comingSoon(String title) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$title is coming soon')));
-  }
-
-  Future<void> _showActivateTechnicianModal() async {
+  /// Submits a proper Technician Application with required supporting ID
+  /// document upload (never bypassing admin review!).
+  Future<void> _showApplyTechnicianModal() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+
     String selectedSpecialty = 'Air Conditioning';
     bool isExpert = false;
+    final yearsCtrl = TextEditingController(text: '3');
+    final areaCtrl = TextEditingController(
+      text: _area.isEmpty ? 'القاهرة' : _area,
+    );
     final rateCtrl = TextEditingController(text: '200');
+    final bioCtrl = TextEditingController();
+    String? idFileName;
+    Uint8List? idBytes;
+    String? modalError;
+    bool submitting = false;
 
-    final specialties = [
-      ('Air Conditioning', 'تكييف'),
-      ('Plumbing', 'سباكة'),
-      ('Electrical', 'كهرباء'),
-      ('Appliances', 'أجهزة منزلية'),
-      ('Carpentry', 'نجارة'),
+    const specialties = [
+      'Air Conditioning',
+      'Plumbing',
+      'Electrical',
+      'Appliances',
+      'Carpentry',
     ];
 
     await showModalBottomSheet<void>(
@@ -130,7 +157,7 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               24,
               20,
@@ -153,28 +180,23 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'انضم كفني في Fixly (حساب مزدوج)',
-                  style: GoogleFonts.manrope(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: kNavy,
-                  ),
+                  S.k('become_tech'),
+                  style: _font(20, weight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'يمكنك الآن العمل كفني وطلب خدمات كعميل من نفس الحساب بسهولة!',
-                  style: GoogleFonts.manrope(fontSize: 13, color: kGrey),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'اختر تخصصك الأساسي:',
-                  style: GoogleFonts.manrope(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: kNavy,
+                  S.t(
+                    'Submit your technician profile and National ID document for Admin review. You will keep your Client account and can switch modes once approved.',
+                    'قدّم بياناتك ومستند الهوية لمراجعة الإدارة. ستحتفظ بحسابك كعميل ويمكنك التبديل لوضع الفني فور الموافقة.',
                   ),
+                  style: _font(13, color: kGrey),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
+                Text(
+                  S.k('main_skill'),
+                  style: _font(14, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: selectedSpecialty,
                   decoration: InputDecoration(
@@ -185,8 +207,8 @@ class _ProfileTabState extends State<ProfileTab> {
                   items: specialties
                       .map(
                         (s) => DropdownMenuItem(
-                          value: s.$1,
-                          child: Text('${s.$2} (${s.$1})'),
+                          value: s,
+                          child: Text(S.categoryLabel(s)),
                         ),
                       )
                       .toList(),
@@ -194,60 +216,187 @@ class _ProfileTabState extends State<ProfileTab> {
                     if (v != null) setLocal(() => selectedSpecialty = v);
                   },
                 ),
-                const SizedBox(height: 14),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    'خبير معتمد (خبرة أكثر من 10 سنوات)',
-                    style: GoogleFonts.manrope(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: kNavy,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: yearsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: S.k('years_experience'),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  value: isExpert,
-                  onChanged: (v) => setLocal(() => isExpert = v),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: rateCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: '${S.k('estimated_rate')} (${S.egp})',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 TextField(
-                  controller: rateCtrl,
-                  keyboardType: TextInputType.number,
+                  controller: areaCtrl,
                   decoration: InputDecoration(
-                    labelText: 'سعر الساعة / الكشف المبدئي (ج.م)',
+                    labelText: S.k('area'),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: bioCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: S.t('Short Bio / Experience', 'نبذة عن خبرتك'),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    S.t(
+                      'Certified Master Expert (10+ years)',
+                      'خبير معتمد (خبرة أكثر من 10 سنوات)',
+                    ),
+                    style: _font(14, weight: FontWeight.w700),
+                  ),
+                  value: isExpert,
+                  onChanged: (v) => setLocal(() => isExpert = v),
+                ),
+                OutlinedButton.icon(
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          final picked = await ImagePicker().pickImage(
+                            source: ImageSource.gallery,
+                            imageQuality: 80,
+                          );
+                          if (picked == null) return;
+                          try {
+                            final b = await picked.readAsBytes();
+                            StorageService.instance.validateFile(
+                              bytes: b,
+                              fileName: picked.name,
+                              isDocument: true,
+                            );
+                            setLocal(() {
+                              idFileName = picked.name;
+                              idBytes = b;
+                              modalError = null;
+                            });
+                          } on StorageException catch (e) {
+                            setLocal(() => modalError = e.message);
+                          }
+                        },
+                  icon: const Icon(Icons.upload_file),
+                  label: Text(idFileName ?? S.k('upload_photo')),
+                ),
+                if (modalError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    modalError!,
+                    style: _font(12, weight: FontWeight.w700, color: _redText),
+                  ),
+                ],
+                const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
-                    onPressed: () async {
-                      final r = int.tryParse(rateCtrl.text.trim()) ?? 180;
-                      await _userRepo.enableTechnicianRole(
-                        user.uid,
-                        specialty: selectedSpecialty,
-                        isExpert: isExpert,
-                        hourlyRate: r,
-                      );
-                      setState(() {
-                        _isTechnician = true;
-                        _techPending = true;
-                        _canOperateTech = false;
-                      });
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'تم إرسال طلبك. هتقدر تدخل وضع الفني بعد موافقة الأدمن.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            final yearsErr = Validators.years(yearsCtrl.text);
+                            final areaVal = areaCtrl.text.trim();
+                            if (yearsErr != null || areaVal.isEmpty) {
+                              setLocal(
+                                () => modalError = S.t(
+                                  'Please enter valid years and service area.',
+                                  'يرجى إدخال سنوات الخبرة ومنطقة العمل.',
+                                ),
+                              );
+                              return;
+                            }
+                            if (idBytes == null || idFileName == null) {
+                              setLocal(
+                                () => modalError = S.t(
+                                  'National ID document is required.',
+                                  'مستند إثبات الهوية مطلوب.',
+                                ),
+                              );
+                              return;
+                            }
+
+                            setLocal(() {
+                              submitting = true;
+                              modalError = null;
+                            });
+
+                            try {
+                              final upload = await StorageService.instance
+                                  .uploadPrivateDocument(
+                                    bytes: idBytes!,
+                                    fileName: idFileName!,
+                                  );
+
+                              final rate =
+                                  int.tryParse(rateCtrl.text.trim()) ?? 180;
+
+                              await TechnicianApplicationStore.instance
+                                  .submitApplication(
+                                    uid: user.uid,
+                                    fullName: _name,
+                                    phone: _phone,
+                                    email: user.email ?? '',
+                                    skill: selectedSpecialty,
+                                    years: yearsCtrl.text.trim(),
+                                    area: areaVal,
+                                    idPhotoName: idFileName!,
+                                    idDocumentPath: upload.path,
+                                    bio: bioCtrl.text.trim(),
+                                    hourlyRate: rate,
+                                    isExpert: isExpert,
+                                  );
+
+                              if (mounted) {
+                                setState(() {
+                                  _isTechnician = true;
+                                  _techPending = true;
+                                  _techRejected = false;
+                                  _canOperateTech = false;
+                                });
+                              }
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(S.k('app_received_body')),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              setLocal(() {
+                                submitting = false;
+                                modalError = e.toString();
+                              });
+                            }
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: kNavy,
                       foregroundColor: Colors.white,
@@ -255,13 +404,23 @@ class _ProfileTabState extends State<ProfileTab> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: Text(
-                      'تفعيل حساب الفني والبدء الآن',
-                      style: GoogleFonts.manrope(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    child: submitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            S.k('submit_application'),
+                            style: _font(
+                              16,
+                              weight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -270,6 +429,7 @@ class _ProfileTabState extends State<ProfileTab> {
         ),
       ),
     );
+    disposeLater([yearsCtrl, areaCtrl, rateCtrl, bioCtrl]);
   }
 
   Future<void> _editProfile() async {
@@ -287,7 +447,7 @@ class _ProfileTabState extends State<ProfileTab> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Edit profile'),
+          title: Text(S.k('edit_profile')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -295,7 +455,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 controller: nameCtrl,
                 textCapitalization: TextCapitalization.words,
                 decoration: InputDecoration(
-                  labelText: 'Full name',
+                  labelText: S.k('full_name'),
                   errorText: nameError,
                 ),
               ),
@@ -304,7 +464,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 controller: phoneCtrl,
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
-                  labelText: 'Phone',
+                  labelText: S.k('phone'),
                   prefixText: '+20 ',
                   errorText: phoneError,
                 ),
@@ -314,7 +474,7 @@ class _ProfileTabState extends State<ProfileTab> {
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(S.k('cancel')),
             ),
             TextButton(
               onPressed: saving
@@ -337,31 +497,14 @@ class _ProfileTabState extends State<ProfileTab> {
                       setLocal(() => saving = true);
 
                       try {
-                        final taken = await _userRepo.isPhoneTaken(
-                          cleanPhone,
-                          excludeUid: user.uid,
-                        );
-                        if (taken) {
-                          setLocal(() {
-                            saving = false;
-                            phoneError =
-                                'This phone number is already registered';
-                          });
-                          return;
-                        }
-
                         final newName = nameCtrl.text.trim();
                         final normalizedPhone = normalizeEgyptPhone(cleanPhone);
 
-                        await FirebaseFirestore.instance
-                            .collection(FirestorePaths.users)
-                            .doc(user.uid)
-                            .set({
-                              'fullName': newName,
-                              'phone': normalizedPhone,
-                              'updatedAt': FieldValue.serverTimestamp(),
-                            }, SetOptions(merge: true));
-
+                        await _userRepo.updateSafeProfile(
+                          uid: user.uid,
+                          fullName: newName,
+                          phone: cleanPhone,
+                        );
                         await user.updateDisplayName(newName);
 
                         if (!mounted) return;
@@ -370,10 +513,15 @@ class _ProfileTabState extends State<ProfileTab> {
                           _phone = normalizedPhone;
                         });
                         if (ctx.mounted) Navigator.pop(ctx);
-                      } catch (e) {
+                      } on FirebaseAuthException catch (e) {
                         setLocal(() {
                           saving = false;
-                          phoneError = 'Failed to update profile';
+                          phoneError = e.message ?? S.k('error_generic');
+                        });
+                      } catch (_) {
+                        setLocal(() {
+                          saving = false;
+                          phoneError = S.k('error_generic');
                         });
                       }
                     },
@@ -383,7 +531,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Save'),
+                  : Text(S.k('save')),
             ),
           ],
         ),
@@ -393,11 +541,10 @@ class _ProfileTabState extends State<ProfileTab> {
     disposeLater([nameCtrl, phoneCtrl]);
   }
 
-  // ---------- Pieces ----------
   Widget _iconBox(IconData icon, {Color bg = _iconBg, Color fg = kBlue}) {
     return Container(
-      width: 60,
-      height: 60,
+      width: 56,
+      height: 56,
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(16),
@@ -422,17 +569,17 @@ class _ProfileTabState extends State<ProfileTab> {
         InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
             child: Row(
               children: [
                 _iconBox(icon, bg: iconBg, fg: iconFg),
-                const SizedBox(width: 20),
+                const SizedBox(width: 18),
                 Expanded(
                   child: Text(
                     title,
-                    style: GoogleFonts.manrope(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                    style: _font(
+                      17,
+                      weight: FontWeight.w800,
                       color: titleColor,
                     ),
                   ),
@@ -467,25 +614,22 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Widget _languageToggle() {
-    Widget option(String code) {
-      final selected = _language == code;
+  Widget _languageToggle(String currentCode) {
+    Widget option(String label, String code) {
+      final selected = currentCode == code;
       return GestureDetector(
-        onTap: () {
-          setState(() => _language = code);
-          changeLanguage(code.toLowerCase());
-        },
+        onTap: () => changeLanguage(code),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
             color: selected ? kNavy : Colors.transparent,
             borderRadius: BorderRadius.circular(30),
           ),
           child: Text(
-            code,
+            label,
             style: GoogleFonts.manrope(
-              fontSize: 15,
+              fontSize: 14,
               fontWeight: FontWeight.w800,
               color: selected ? Colors.white : kGrey,
             ),
@@ -503,7 +647,7 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [option('EN'), option('AR')],
+        children: [option('EN', 'en'), option('AR', 'ar')],
       ),
     );
   }
@@ -511,55 +655,36 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget _header() {
     return Row(
       children: [
-        Container(
-          width: 120,
-          height: 120,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: _iconBg,
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            _initials,
-            style: GoogleFonts.manrope(
-              fontSize: 38,
-              fontWeight: FontWeight.w800,
-              color: _avatarText,
-            ),
-          ),
+        CircleAvatar(
+          radius: 52,
+          backgroundColor: _iconBg,
+          backgroundImage: _photoUrl != null && _photoUrl!.startsWith('http')
+              ? NetworkImage(_photoUrl!)
+              : null,
+          child: _photoUrl == null || !_photoUrl!.startsWith('http')
+              ? Text(
+                  _initials,
+                  style: _font(32, weight: FontWeight.w800, color: _avatarText),
+                )
+              : null,
         ),
-        const SizedBox(width: 24),
+        const SizedBox(width: 20),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _name,
-                style: GoogleFonts.manrope(
-                  fontSize: 27,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
+              Text(_name, style: _font(24, weight: FontWeight.w800)),
               const SizedBox(height: 2),
               Text(
                 _phoneDisplay,
-                style: GoogleFonts.manrope(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: kGrey,
-                ),
+                style: _font(15, weight: FontWeight.w600, color: kGrey),
               ),
               const SizedBox(height: 6),
               GestureDetector(
                 onTap: _editProfile,
                 child: Text(
-                  'Edit profile',
-                  style: GoogleFonts.manrope(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: kBlue,
-                  ),
+                  S.k('edit_profile'),
+                  style: _font(16, weight: FontWeight.w800, color: kBlue),
                 ),
               ),
             ],
@@ -571,159 +696,178 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _header(),
-          const SizedBox(height: 20),
-
-          // كارت التبديل بين وضع العميل ووضع الفني (Dual Role)
-          _card([
-            if (_isTechnician && _canOperateTech)
-              _tile(
-                icon: Icons.swap_horiz,
-                title: 'التبديل إلى وضع الفني (استقبال الطلبات والأرباح)',
-                iconBg: const Color(0xFFDCE9FF),
-                iconFg: const Color(0xFF1B4FA8),
-                titleColor: const Color(0xFF1B4FA8),
-                showDivider: false,
-                onTap: () async {
-                  final uid = FirebaseAuth.instance.currentUser?.uid;
-                  if (uid != null) {
-                    try {
-                      await _userRepo.switchActiveRole(
-                        uid,
-                        UserRole.technician,
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, locale, _) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _header(),
+              const SizedBox(height: 20),
+              _card([
+                if (_isTechnician && _canOperateTech)
+                  _tile(
+                    icon: Icons.swap_horiz,
+                    title: S.k('switch_to_tech'),
+                    iconBg: const Color(0xFFDCE9FF),
+                    iconFg: const Color(0xFF1B4FA8),
+                    titleColor: const Color(0xFF1B4FA8),
+                    showDivider: false,
+                    onTap: () async {
+                      final uid = FirebaseAuth.instance.currentUser?.uid;
+                      if (uid == null) return;
+                      try {
+                        await _userRepo.switchActiveRole(
+                          uid,
+                          UserRole.technician,
+                        );
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text('$e')));
+                        return;
+                      }
+                      if (!context.mounted) return;
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const TechnicianHomeScreen(),
+                        ),
                       );
-                    } catch (_) {
-                      return;
-                    }
-                  }
-                  if (!mounted) return;
-                  Navigator.push(
+                    },
+                  )
+                else if (_isTechnician && _techPending)
+                  _tile(
+                    icon: Icons.hourglass_top,
+                    title: S.k('tech_pending_review'),
+                    iconBg: const Color(0xFFFFF3D6),
+                    iconFg: const Color(0xFF8A5300),
+                    titleColor: const Color(0xFF8A5300),
+                    showDivider: false,
+                    showChevron: false,
+                  )
+                else if (_isTechnician && _techRejected)
+                  _tile(
+                    icon: Icons.refresh,
+                    title: S.k('tech_rejected_reapply'),
+                    iconBg: _redBg,
+                    iconFg: _redText,
+                    titleColor: _redText,
+                    showDivider: false,
+                    onTap: _showApplyTechnicianModal,
+                  )
+                else
+                  _tile(
+                    icon: Icons.handyman_outlined,
+                    title: S.k('become_tech'),
+                    iconBg: const Color(0xFFFFF3D6),
+                    iconFg: const Color(0xFF8A5300),
+                    titleColor: const Color(0xFF8A5300),
+                    showDivider: false,
+                    onTap: _showApplyTechnicianModal,
+                  ),
+              ]),
+              const SizedBox(height: 20),
+              _card([
+                _tile(
+                  icon: Icons.location_on_outlined,
+                  title: S.k('saved_locations'),
+                  onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const TechnicianHomeScreen(),
+                      builder: (_) => const SavedLocationsScreen(),
                     ),
-                  );
-                },
-              )
-            else if (_isTechnician)
-              _tile(
-                icon: Icons.hourglass_top,
-                title: _techPending
-                    ? 'طلب الانضمام كفني قيد المراجعة'
-                    : 'طلب الانضمام كفني غير مفعّل',
-                iconBg: const Color(0xFFFFF3D6),
-                iconFg: const Color(0xFF8A5300),
-                titleColor: const Color(0xFF8A5300),
-                showDivider: false,
-                onTap: () {},
-              )
-            else
-              _tile(
-                icon: Icons.handyman_outlined,
-                title: 'انضم كفني في Fixly (حساب مزدوج)',
-                iconBg: const Color(0xFFFFF3D6),
-                iconFg: const Color(0xFF8A5300),
-                titleColor: const Color(0xFF8A5300),
-                showDivider: false,
-                onTap: _showActivateTechnicianModal,
-              ),
-          ]),
-          const SizedBox(height: 20),
-
-          _card([
-            _tile(
-              icon: Icons.location_on_outlined,
-              title: 'Saved Locations',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SavedLocationsScreen()),
-              ),
-            ),
-            _tile(
-              icon: Icons.credit_card_outlined,
-              title: 'Payment Methods',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const PaymentMethodsScreen()),
-              ),
-            ),
-            _tile(
-              icon: Icons.history,
-              title: 'Service History',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ServiceHistoryScreen()),
-              ),
-            ),
-            _tile(
-              icon: Icons.favorite_border,
-              title: 'Favorites',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const FavoritesScreen()),
-              ),
-              showDivider: false,
-            ),
-          ]),
-          const SizedBox(height: 24),
-
-          _card([
-            _tile(
-              icon: Icons.notifications_none,
-              title: 'Notifications',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const NotificationsScreen(
-                    audience: NotificationAudience.customer,
                   ),
                 ),
-              ),
-            ),
-            _tile(
-              icon: Icons.language,
-              title: 'Language',
-              trailing: _languageToggle(),
-            ),
-            _tile(
-              icon: Icons.settings_outlined,
-              title: 'Settings',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              ),
-            ),
-            _tile(
-              icon: Icons.help_outline,
-              title: 'Help & Support',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
-              ),
-              showDivider: false,
-            ),
-          ]),
-          const SizedBox(height: 24),
-
-          _card([
-            _tile(
-              icon: Icons.logout,
-              title: 'Logout',
-              iconBg: _redBg,
-              iconFg: _redText,
-              titleColor: _redText,
-              showChevron: false,
-              showDivider: false,
-              onTap: _logout,
-            ),
-          ]),
-        ],
-      ),
+                _tile(
+                  icon: Icons.credit_card_outlined,
+                  title: S.k('settlement_method'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const PaymentMethodsScreen(),
+                    ),
+                  ),
+                ),
+                _tile(
+                  icon: Icons.history,
+                  title: S.k('service_history'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ServiceHistoryScreen(),
+                    ),
+                  ),
+                ),
+                _tile(
+                  icon: Icons.favorite_border,
+                  title: S.k('favorites'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+                  ),
+                  showDivider: false,
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _card([
+                _tile(
+                  icon: Icons.notifications_none,
+                  title: S.k('notifications'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen(
+                        audience: NotificationAudience.customer,
+                      ),
+                    ),
+                  ),
+                ),
+                _tile(
+                  icon: Icons.language,
+                  title: S.k('language'),
+                  trailing: _languageToggle(locale.languageCode),
+                ),
+                _tile(
+                  icon: Icons.settings_outlined,
+                  title: S.k('settings'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  ),
+                ),
+                _tile(
+                  icon: Icons.help_outline,
+                  title: S.k('help_support'),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const HelpSupportScreen(),
+                    ),
+                  ),
+                  showDivider: false,
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _card([
+                _tile(
+                  icon: Icons.logout,
+                  title: S.logout,
+                  iconBg: _redBg,
+                  iconFg: _redText,
+                  titleColor: _redText,
+                  showChevron: false,
+                  showDivider: false,
+                  onTap: _logout,
+                ),
+              ]),
+            ],
+          ),
+        );
+      },
     );
   }
 }

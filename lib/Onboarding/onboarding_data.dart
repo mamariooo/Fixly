@@ -1,40 +1,39 @@
 import 'package:flutter/material.dart';
 
+import '../core/l10n/app_strings.dart';
 import 'widgets/ai_art.dart';
 import 'widgets/home_art.dart';
 import 'widgets/map_art.dart';
 
-/// One onboarding page: illustration + title + body.
 class OnboardingPageData {
-  final String title;
-  final String body;
+  final String titleKey;
+  final String bodyKey;
   final Widget Function() art;
 
   const OnboardingPageData({
-    required this.title,
-    required this.body,
+    required this.titleKey,
+    required this.bodyKey,
     required this.art,
   });
+
+  String get title => S.k(titleKey);
+  String get body => S.k(bodyKey);
 }
 
-/// The three onboarding pages, in display order.
 const List<OnboardingPageData> onboardingPages = [
   OnboardingPageData(
-    title: 'Your Home, Our Help',
-    body:
-        'From a flickering light to a leaking pipe, trusted technicians are one message away.',
+    titleKey: 'onb_1_title',
+    bodyKey: 'onb_1_body',
     art: HomeArt.new,
   ),
   OnboardingPageData(
-    title: 'AI Finds the Right Technician',
-    body:
-        'Describe it, snap it, or say it. Fixly ranks technicians by skill, rating and availability, not just distance.',
+    titleKey: 'onb_2_title',
+    bodyKey: 'onb_2_body',
     art: AiArt.new,
   ),
   OnboardingPageData(
-    title: 'Track. Fix. Relax.',
-    body:
-        'Follow your technician live, pay securely, and rate the job when it is done.',
+    titleKey: 'onb_3_title',
+    bodyKey: 'onb_3_body',
     art: MapArt.new,
   ),
 ];

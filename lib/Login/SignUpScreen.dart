@@ -1,11 +1,13 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../core/database/user_repository.dart';
+
+import '../core/l10n/app_strings.dart';
 import '../core/services/auth_service.dart';
 import '../core/theme/app_colors.dart';
 import '../core/utils/validators.dart';
 import '../home/home.dart';
+import '../main.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -40,6 +42,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.w500,
+    Color color = kNavy,
+  }) {
+    return GoogleFonts.getFont(
+      S.isAr ? 'Cairo' : 'Manrope',
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+    );
+  }
+
   OutlineInputBorder _border(Color c, [double w = 1]) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(16),
     borderSide: BorderSide(color: c, width: w),
@@ -52,7 +67,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: GoogleFonts.manrope(color: kGrey),
+      hintStyle: _font(16, color: kGrey),
       prefixIcon: prefix,
       prefixIconConstraints: prefix == null
           ? null
@@ -63,28 +78,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
       enabledBorder: _border(kBorder),
       focusedBorder: _border(kBlue, 1.5),
       errorText: errorText,
-      errorStyle: GoogleFonts.manrope(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: C.error,
-      ),
+      errorStyle: _font(13, weight: FontWeight.w600, color: C.error),
       errorBorder: _border(C.error),
       focusedErrorBorder: _border(C.error, 1.5),
     );
   }
 
-  TextStyle get _inputStyle => GoogleFonts.manrope(fontSize: 17, color: kNavy);
+  TextStyle get _inputStyle => _font(17);
 
   Widget _label(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: GoogleFonts.manrope(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: kNavy,
-      ),
-    ),
+    child: Text(text, style: _font(15, weight: FontWeight.w700)),
   );
 
   Widget _phoneField() {
@@ -103,14 +107,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '+20',
-                style: GoogleFonts.manrope(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
+              Text('+20', style: _font(17, weight: FontWeight.w800)),
               const SizedBox(width: 14),
               Container(width: 1, height: 28, color: kBorder),
             ],
@@ -147,15 +144,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
     ].any((e) => e != null)) {
       return;
     }
-    final trimmedName = _nameCtrl.text.trim();
-    final trimmedPhone = _phoneCtrl.text.trim();
-    if (await UserRepository().isPhoneTaken(trimmedPhone)) {
-      if (!mounted) return;
-      setState(() => _phoneError = 'This phone number is already registered');
-      return;
-    }
+
     if (_isLoading) return;
     setState(() => _isLoading = true);
+
+    final trimmedName = _nameCtrl.text.trim();
+    final trimmedPhone = _phoneCtrl.text.trim();
 
     try {
       await _authService.signUpClient(
@@ -168,7 +162,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Account created. Welcome, $trimmedName!')),
+        SnackBar(
+          content: Text(
+            S.t(
+              'Account created. Welcome, $trimmedName!',
+              'تم إنشاء الحساب. أهلاً بك، $trimmedName!',
+            ),
+          ),
+        ),
       );
 
       Navigator.pushAndRemoveUntil(
@@ -178,14 +179,35 @@ class _SignUpScreenState extends State<SignUpScreen> {
       );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? 'تعذر إنشاء الحساب (${e.code})')),
-      );
+      if (e.code == 'phone-already-in-use') {
+        setState(
+          () => _phoneError = S.t(
+            'This phone number is already registered',
+            'رقم الهاتف مسجل بالفعل',
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.message ??
+                  S.t(
+                    'Unable to create account (${e.code})',
+                    'تعذر إنشاء الحساب (${e.code})',
+                  ),
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('حدث خطأ أثناء إنشاء الحساب: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            S.t('Error creating account: $e', 'حدث خطأ أثناء إنشاء الحساب: $e'),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -193,147 +215,156 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: () => Navigator.maybePop(context),
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, _) {
+        return Scaffold(
+          backgroundColor: kBg,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 16),
+                  InkWell(
+                    onTap: () => Navigator.maybePop(context),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: kBorder.withValues(alpha: 0.6)),
-                  ),
-                  child: const Icon(Icons.chevron_left, color: kNavy, size: 28),
-                ),
-              ),
-              const SizedBox(height: 28),
-              Text(
-                'Create Account',
-                style: GoogleFonts.manrope(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Takes under a minute.',
-                style: GoogleFonts.manrope(fontSize: 17, color: kGrey),
-              ),
-              const SizedBox(height: 24),
-              _label('Full name'),
-              TextField(
-                controller: _nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_nameError != null) setState(() => _nameError = null);
-                },
-                decoration: _decoration(
-                  hint: 'Full name',
-                  errorText: _nameError,
-                ),
-              ),
-              const SizedBox(height: 20),
-              _label('Phone'),
-              _phoneField(),
-              const SizedBox(height: 20),
-              _label('Email'),
-              TextField(
-                controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_emailError != null) setState(() => _emailError = null);
-                },
-                decoration: _decoration(hint: 'Email', errorText: _emailError),
-              ),
-              const SizedBox(height: 20),
-              _label('Password'),
-              TextField(
-                controller: _passCtrl,
-                obscureText: true,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_passError != null) setState(() => _passError = null);
-                },
-                decoration: _decoration(
-                  hint: 'Password',
-                  errorText: _passError,
-                ),
-              ),
-              const SizedBox(height: 20),
-              _label('Confirm password'),
-              TextField(
-                controller: _confirmCtrl,
-                obscureText: true,
-                style: _inputStyle,
-                onChanged: (_) {
-                  if (_confirmError != null) {
-                    setState(() => _confirmError = null);
-                  }
-                },
-                decoration: _decoration(
-                  hint: 'Confirm password',
-                  errorText: _confirmError,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'By continuing you agree to the Terms and Privacy Policy.',
-                style: GoogleFonts.manrope(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: kGrey,
-                ),
-              ),
-              const SizedBox(height: 28),
-              SizedBox(
-                width: double.infinity,
-                height: 60,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _onCreateAccount,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: kNavy,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: kBorder.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.chevron_left,
+                        color: kNavy,
+                        size: 28,
+                      ),
                     ),
                   ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(
-                          'Create Account',
-                          style: GoogleFonts.manrope(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  const SizedBox(height: 28),
+                  Text(
+                    S.k('create_account'),
+                    style: _font(32, weight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    S.k('create_account_sub'),
+                    style: _font(17, color: kGrey),
+                  ),
+                  const SizedBox(height: 24),
+                  _label(S.k('full_name')),
+                  TextField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_nameError != null) setState(() => _nameError = null);
+                    },
+                    decoration: _decoration(
+                      hint: S.k('full_name'),
+                      errorText: _nameError,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  _label(S.k('phone')),
+                  _phoneField(),
+                  const SizedBox(height: 20),
+                  _label(S.k('email')),
+                  TextField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_emailError != null) {
+                        setState(() => _emailError = null);
+                      }
+                    },
+                    decoration: _decoration(
+                      hint: S.k('email'),
+                      errorText: _emailError,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  _label(S.k('password')),
+                  TextField(
+                    controller: _passCtrl,
+                    obscureText: true,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_passError != null) setState(() => _passError = null);
+                    },
+                    decoration: _decoration(
+                      hint: S.k('password'),
+                      errorText: _passError,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  _label(S.k('confirm_password')),
+                  TextField(
+                    controller: _confirmCtrl,
+                    obscureText: true,
+                    style: _inputStyle,
+                    onChanged: (_) {
+                      if (_confirmError != null) {
+                        setState(() => _confirmError = null);
+                      }
+                    },
+                    decoration: _decoration(
+                      hint: S.k('confirm_password'),
+                      errorText: _confirmError,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    S.k('terms_agree'),
+                    style: _font(14, color: kGrey),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 60,
+                    child: ElevatedButton(
+                      onPressed: _isLoading ? null : _onCreateAccount,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kNavy,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
                         ),
-                ),
+                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              S.k('create_account'),
+                              style: _font(
+                                18,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
               ),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

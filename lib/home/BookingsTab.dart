@@ -1,13 +1,16 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/models/booking.dart';
 import '../core/services/booking_store.dart';
 import '../core/theme/app_colors.dart';
 import '../main.dart';
 import 'ai_chat_screen.dart';
+import 'booking_chat_screen.dart';
 
 const Color _iconBg = Color(0xFFDCE9FF);
 const Color _emptyIconBg = Color(0xFFF0F3F8);
@@ -23,40 +26,22 @@ const Color _redText = Color(0xFFB42318);
 class BookingsTab extends StatelessWidget {
   const BookingsTab({super.key});
 
-  static const List<String> _monthsEn = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  static const List<String> _monthsAr = [
-    'يناير',
-    'فبراير',
-    'مارس',
-    'أبريل',
-    'مايو',
-    'يونيو',
-    'يوليو',
-    'أغسطس',
-    'سبتمبر',
-    'أكتوبر',
-    'نوفمبر',
-    'ديسمبر',
-  ];
-
-  String _date(DateTime d, bool isAr) {
-    final m = isAr ? _monthsAr[d.month - 1] : _monthsEn[d.month - 1];
-    return '${d.day} $m';
+  TextStyle _font(
+    double size, {
+    FontWeight weight = FontWeight.w500,
+    Color color = kNavy,
+    double? letterSpacing,
+  }) {
+    return GoogleFonts.getFont(
+      S.isAr ? 'Cairo' : 'Manrope',
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      letterSpacing: letterSpacing,
+    );
   }
+
+  String _date(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
   (Color, Color) _statusColors(BookingStatus s) {
     switch (s) {
@@ -78,12 +63,7 @@ class BookingsTab extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 12),
     child: Text(
       text,
-      style: GoogleFonts.manrope(
-        fontSize: 14,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 1.1,
-        color: kGrey,
-      ),
+      style: _font(14, weight: FontWeight.w800, letterSpacing: 0.8, color: kGrey),
     ),
   );
 
@@ -93,7 +73,7 @@ class BookingsTab extends StatelessWidget {
     border: Border.all(color: kBorder.withValues(alpha: 0.7)),
   );
 
-  Widget _emptyActiveCard(BuildContext context, bool isAr) {
+  Widget _emptyActiveCard(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
@@ -115,20 +95,14 @@ class BookingsTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            isAr ? 'لا توجد طلبات جارية حالياً' : 'No active booking yet',
-            style: GoogleFonts.manrope(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: kNavy,
-            ),
+            S.k('no_active_booking'),
+            style: _font(18, weight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
           Text(
-            isAr
-                ? 'اشرح مشكلتك وسيساعدك الذكاء الاصطناعي في ترشيح أفضل فني.'
-                : 'Describe a problem and Fixly AI will find the best technician.',
+            S.k('no_active_booking_sub'),
             textAlign: TextAlign.center,
-            style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
+            style: _font(14, color: kGrey),
           ),
           const SizedBox(height: 18),
           SizedBox(
@@ -150,11 +124,8 @@ class BookingsTab extends StatelessWidget {
                 ),
               ),
               child: Text(
-                isAr ? 'طلب صيانة جديدة عبر AI' : 'Find a Technician',
-                style: GoogleFonts.manrope(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                S.k('find_technician'),
+                style: _font(16, weight: FontWeight.w700, color: Colors.white),
               ),
             ),
           ),
@@ -163,11 +134,9 @@ class BookingsTab extends StatelessWidget {
     );
   }
 
-  Widget _bookingCard(BuildContext context, Booking b, bool isAr) {
+  Widget _bookingCard(BuildContext context, Booking b) {
     final (bg, fg) = _statusColors(b.status);
-    final priceText = b.price == null
-        ? ''
-        : ' · ${b.price} ${isAr ? 'ج.م' : 'EGP'}';
+    final priceText = b.price == null ? '' : ' · ${b.price} ${S.egp}';
 
     return InkWell(
       onTap: () => _openDetails(context, b),
@@ -198,16 +167,12 @@ class BookingsTab extends StatelessWidget {
                         b.issue,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.manrope(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: kNavy,
-                        ),
+                        style: _font(16, weight: FontWeight.w800),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${b.service} · ${_date(b.createdAt, isAr)}$priceText',
-                        style: GoogleFonts.manrope(fontSize: 13, color: kGrey),
+                        '${S.categoryLabel(b.service)} · ${_date(b.createdAt)}$priceText',
+                        style: _font(13, color: kGrey),
                       ),
                     ],
                   ),
@@ -223,18 +188,12 @@ class BookingsTab extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    isAr ? b.status.labelAr : b.status.label,
-                    style: GoogleFonts.manrope(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: fg,
-                    ),
+                    b.status.localizedLabel,
+                    style: _font(12, weight: FontWeight.w800, color: fg),
                   ),
                 ),
               ],
             ),
-
-            // لو الفني قبل وحدد السعر والعميل لسه ما اختارش كاش ولا فيزا
             if (b.status == BookingStatus.accepted && b.price != null) ...[
               const SizedBox(height: 10),
               Container(
@@ -255,12 +214,13 @@ class BookingsTab extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        isAr
-                            ? 'حدد الفني السعر: ${b.price} ج.م · اختر طريقة الدفع (كاش/فيزا)'
-                            : 'Price quoted: ${b.price} EGP · Tap to select Cash or Visa',
-                        style: GoogleFonts.manrope(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                        S.t(
+                          'Technician quoted ${b.price} EGP · Tap for details & breakdown',
+                          'حدد الفني السعر: ${b.price} ج.م · اضغط للتفاصيل',
+                        ),
+                        style: _font(
+                          12,
+                          weight: FontWeight.w700,
                           color: const Color(0xFF15803D),
                         ),
                       ),
@@ -302,12 +262,16 @@ class BookingsTab extends StatelessWidget {
             size: 22,
           ),
           const SizedBox(width: 12),
-          Text(
-            label,
-            style: GoogleFonts.manrope(
-              fontSize: 15,
-              fontWeight: current ? FontWeight.w800 : FontWeight.w600,
-              color: done ? kNavy : kGrey,
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _font(
+                15,
+                weight: current ? FontWeight.w800 : FontWeight.w600,
+                color: done ? kNavy : kGrey,
+              ),
             ),
           ),
         ],
@@ -315,303 +279,54 @@ class BookingsTab extends StatelessWidget {
     );
   }
 
-  /// حوار اختيار وسداد الدفع (كاش أو فيزا)
-  void _showPaymentModal(BuildContext context, Booking b) {
-    final isAr = appLocale.value.languageCode == 'ar';
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isAr ? 'اختر طريقة الدفع' : 'Select Payment Method',
-                style: GoogleFonts.manrope(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: kNavy,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                isAr
-                    ? 'المبلغ المطلوب سداده للفني: ${b.price ?? 250} ج.م'
-                    : 'Total amount to pay technician: ${b.price ?? 250} EGP',
-                style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
-              ),
-              const SizedBox(height: 20),
-
-              // خيار الكاش
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: b.paymentMethod == 'Cash'
-                        ? const Color(0xFF1D5FD8)
-                        : kBorder,
-                    width: 1.5,
-                  ),
-                ),
-                leading: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDDF3E6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.money, color: Color(0xFF14733A)),
-                ),
-                title: Text(
-                  isAr ? 'الدفع نقداً (كاش)' : 'Cash on Delivery',
-                  style: GoogleFonts.manrope(
-                    fontWeight: FontWeight.w800,
-                    color: kNavy,
-                  ),
-                ),
-                subtitle: Text(
-                  isAr
-                      ? 'سداد المبلغ للفني يداً بيد بعد الانتهاء'
-                      : 'Pay directly to technician after work',
-                  style: GoogleFonts.manrope(fontSize: 12, color: kGrey),
-                ),
-                trailing: b.paymentMethod == 'Cash'
-                    ? const Icon(Icons.check_circle, color: Color(0xFF1D5FD8))
-                    : null,
-                onTap: () async {
-                  await BookingStore.instance.setPaymentMethod(
-                    b,
-                    method: 'Cash',
-                    isPaid: false,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          isAr
-                              ? 'تم تحديد طريقة الدفع: كاش'
-                              : 'Payment set: Cash',
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-
-              // خيار الفيزا
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: b.paymentMethod == 'Visa'
-                        ? const Color(0xFF1D5FD8)
-                        : kBorder,
-                    width: 1.5,
-                  ),
-                ),
-                leading: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCE9FF),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.credit_card,
-                    color: Color(0xFF1B4FA8),
-                  ),
-                ),
-                title: Text(
-                  isAr ? 'بطاقة بنكية / فيزا' : 'Visa / Credit Card',
-                  style: GoogleFonts.manrope(
-                    fontWeight: FontWeight.w800,
-                    color: kNavy,
-                  ),
-                ),
-                subtitle: Text(
-                  isAr
-                      ? 'دفع إلكتروني آمن ومباشر'
-                      : 'Secure instant card payment',
-                  style: GoogleFonts.manrope(fontSize: 12, color: kGrey),
-                ),
-                trailing: b.paymentMethod == 'Visa' && b.paymentStatus == 'paid'
-                    ? const Icon(Icons.check_circle, color: Color(0xFF1F9D63))
-                    : null,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showVisaCardSheet(context, b);
-                },
-              ),
-            ],
-          ),
+  Widget _photoPreview(String p) {
+    if (p.startsWith('http://') || p.startsWith('https://')) {
+      return Image.network(
+        p,
+        width: 70,
+        height: 70,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Container(
+          width: 70,
+          height: 70,
+          color: const Color(0xFFE5EAF1),
+          child: const Icon(Icons.broken_image_outlined, color: kGrey),
         ),
-      ),
-    );
-  }
-
-  void _showVisaCardSheet(BuildContext context, Booking b) {
-    final isAr = appLocale.value.languageCode == 'ar';
-    final cardCtrl = TextEditingController(text: '4123 •••• •••• 9876');
-    final expCtrl = TextEditingController(text: '12/28');
-    final cvvCtrl = TextEditingController(text: '•••');
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            20,
-            24,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.credit_card,
-                    color: Color(0xFF1D5FD8),
-                    size: 24,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    isAr
-                        ? 'سداد بالفيزا / البطاقة البنكية'
-                        : 'Pay with Visa / Card',
-                    style: GoogleFonts.manrope(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: kNavy,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: cardCtrl,
-                decoration: InputDecoration(
-                  labelText: isAr ? 'رقم البطاقة' : 'Card Number',
-                  prefixIcon: const Icon(Icons.payment),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: expCtrl,
-                      decoration: InputDecoration(
-                        labelText: isAr ? 'تاريخ الانتهاء' : 'Expiry',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: cvvCtrl,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        labelText: 'CVV',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    await BookingStore.instance.setPaymentMethod(
-                      b,
-                      method: 'Visa',
-                      isPaid: true,
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: const Color(0xFF1F9D63),
-                          content: Text(
-                            isAr
-                                ? 'تم سداد ${b.price ?? 250} ج.م بالفيزا بنجاح ✓'
-                                : 'Successfully paid ${b.price ?? 250} EGP via Visa ✓',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1F9D63),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(
-                    isAr
-                        ? 'تأكيد السداد (${b.price ?? 250} ج.م)'
-                        : 'Confirm Payment (${b.price ?? 250} EGP)',
-                    style: GoogleFonts.manrope(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      );
+    }
+    if (!kIsWeb && File(p).existsSync()) {
+      return Image.file(
+        File(p),
+        width: 70,
+        height: 70,
+        fit: BoxFit.cover,
+      );
+    }
+    return Container(
+      width: 70,
+      height: 70,
+      color: const Color(0xFFE5EAF1),
+      child: const Icon(Icons.image, color: kGrey),
     );
   }
 
   Widget _detailsSheet(BuildContext context, Booking b) {
-    final isAr = appLocale.value.languageCode == 'ar';
     final cancelled =
         b.status == BookingStatus.cancelled ||
         b.status == BookingStatus.rejected;
     final canCancel =
         b.status == BookingStatus.pending || b.status == BookingStatus.accepted;
+    final breakdown = b.commissionBreakdown;
 
     final steps = [
-      (BookingStatus.pending, isAr ? 'تم إرسال الطلب للفني' : 'Request sent'),
+      (BookingStatus.pending, S.t('Request sent', 'تم إرسال الطلب للفني')),
       (
         BookingStatus.accepted,
-        isAr ? 'قبل الفني وحدد السعر' : 'Technician accepted & quoted price',
+        S.t('Technician accepted & quoted price', 'قبل الفني وحدد السعر'),
       ),
-      (BookingStatus.onTheWay, isAr ? 'الفني في الطريق إليك' : 'On the way'),
-      (
-        BookingStatus.inProgress,
-        isAr ? 'جاري أعمال الصيانة' : 'Work in progress',
-      ),
-      (BookingStatus.completed, isAr ? 'تم الانتهاء بنجاح' : 'Completed'),
+      (BookingStatus.onTheWay, S.t('On the way', 'الفني في الطريق إليك')),
+      (BookingStatus.inProgress, S.t('Work in progress', 'جاري أعمال الصيانة')),
+      (BookingStatus.completed, S.t('Completed', 'تم الانتهاء بنجاح')),
     ];
 
     return SafeArea(
@@ -621,22 +336,13 @@ class BookingsTab extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              b.issue,
-              style: GoogleFonts.manrope(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: kNavy,
-              ),
-            ),
+            Text(b.issue, style: _font(22, weight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
-              '${b.service} · ${b.urgency} urgency',
-              style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
+              '${S.categoryLabel(b.service)} · ${b.urgency}',
+              style: _font(14, color: kGrey),
             ),
             const SizedBox(height: 12),
-
-            // الفني المكلف
             if (b.technicianName != null) ...[
               Container(
                 width: double.infinity,
@@ -652,22 +358,38 @@ class BookingsTab extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '${isAr ? 'الفني المختار: ' : 'Technician: '}${b.technicianName}',
-                        style: GoogleFonts.manrope(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: kNavy,
-                        ),
+                        '${S.t('Technician', 'الفني المختار')}: ${b.technicianName}',
+                        style: _font(15, weight: FontWeight.w700),
                       ),
                     ),
+                    if (b.technicianId != null && b.technicianId!.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => BookingChatScreen(
+                                bookingId: b.id,
+                                peerName: b.technicianName!,
+                                peerUserId: b.technicianId,
+                                isSenderTechnician: false,
+                                subtitle: b.issue,
+                                clientId: b.clientId,
+                                technicianId: b.technicianId,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                        label: Text(S.t('Chat', 'محادثة')),
+                      ),
                   ],
                 ),
               ),
               const SizedBox(height: 10),
             ],
-
-            // كارت السعر وطريقة الدفع
-            if (b.price != null) ...[
+            if (breakdown != null) ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
@@ -683,56 +405,60 @@ class BookingsTab extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          isAr
-                              ? 'السعر النهائي المحدد من الفني:'
-                              : 'Final Quoted Price:',
-                          style: GoogleFonts.manrope(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          S.k('service_price'),
+                          style: _font(
+                            13,
+                            weight: FontWeight.w700,
                             color: const Color(0xFF166534),
                           ),
                         ),
                         Text(
-                          '${b.price} ${isAr ? 'ج.م' : 'EGP'}',
-                          style: GoogleFonts.manrope(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
+                          '${breakdown.grossPrice} ${S.egp}',
+                          style: _font(
+                            18,
+                            weight: FontWeight.w800,
                             color: const Color(0xFF15803D),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '${isAr ? 'طريقة الدفع: ' : 'Payment: '}${b.paymentMethod ?? (isAr ? 'لم تحدد بعد' : 'Not chosen')}',
-                          style: GoogleFonts.manrope(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: kNavy,
-                          ),
+                          '${S.k('platform_commission')} (${breakdown.commissionPercent}%)',
+                          style: _font(12, color: kGrey),
                         ),
-                        TextButton(
-                          onPressed: () => _showPaymentModal(context, b),
-                          child: Text(
-                            isAr ? 'تغيير / سداد' : 'Change / Pay',
-                            style: GoogleFonts.manrope(
-                              fontWeight: FontWeight.w800,
-                              color: kBlue,
-                            ),
-                          ),
+                        Text(
+                          '${breakdown.commissionAmount} ${S.egp}',
+                          style: _font(12, weight: FontWeight.w700),
                         ),
                       ],
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          S.k('tech_net_amount'),
+                          style: _font(12, color: kGrey),
+                        ),
+                        Text(
+                          '${breakdown.technicianNetAmount} ${S.egp}',
+                          style: _font(12, weight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 14),
+                    Text(
+                      S.k('direct_settlement_note'),
+                      style: _font(12, color: kGrey),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
             ],
-
-            // ملخص AI
             if (b.aiSummary != null && b.aiSummary!.isNotEmpty) ...[
               Container(
                 width: double.infinity,
@@ -742,26 +468,20 @@ class BookingsTab extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  '${isAr ? 'ملخص الذكاء الاصطناعي: ' : 'AI Summary: '}${b.aiSummary}',
-                  style: GoogleFonts.manrope(
-                    fontSize: 13,
+                  '${S.t('AI Summary', 'ملخص الذكاء الاصطناعي')}: ${b.aiSummary}',
+                  style: _font(
+                    13,
+                    weight: FontWeight.w600,
                     color: const Color(0xFF0E7490),
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               const SizedBox(height: 12),
             ],
-
-            // الصور المرفقة
             if (b.photoUrls.isNotEmpty) ...[
               Text(
-                isAr ? 'الصور المرفقة:' : 'Attached Photos:',
-                style: GoogleFonts.manrope(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: kNavy,
-                ),
+                S.t('Attached Photos:', 'الصور المرفقة:'),
+                style: _font(13, weight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               SizedBox(
@@ -770,31 +490,14 @@ class BookingsTab extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   itemCount: b.photoUrls.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, idx) {
-                    final p = b.photoUrls[idx];
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: !kIsWeb && File(p).existsSync()
-                          ? Image.file(
-                              File(p),
-                              width: 70,
-                              height: 70,
-                              fit: BoxFit.cover,
-                            )
-                          : Container(
-                              width: 70,
-                              height: 70,
-                              color: const Color(0xFFE5EAF1),
-                              child: const Icon(Icons.image, color: kGrey),
-                            ),
-                    );
-                  },
+                  itemBuilder: (_, idx) => ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _photoPreview(b.photoUrls[idx]),
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
             ],
-
-            // مراحل التتبع
             if (cancelled)
               Container(
                 width: double.infinity,
@@ -804,14 +507,8 @@ class BookingsTab extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  isAr
-                      ? 'هذا الطلب ملغي أو معتذر عنه'
-                      : 'This booking was cancelled',
-                  style: GoogleFonts.manrope(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _redText,
-                  ),
+                  b.status.localizedLabel,
+                  style: _font(14, weight: FontWeight.w800, color: _redText),
                 ),
               )
             else
@@ -823,7 +520,6 @@ class BookingsTab extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 16),
-
             if (canCancel)
               SizedBox(
                 width: double.infinity,
@@ -841,16 +537,11 @@ class BookingsTab extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    isAr ? 'إلغاء الطلب' : 'Cancel booking',
-                    style: GoogleFonts.manrope(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    S.k('cancel_booking'),
+                    style: _font(15, weight: FontWeight.w800, color: _redText),
                   ),
                 ),
               ),
-
-            // التقييم بعد الانتهاء
             if (b.status == BookingStatus.completed && b.rating == null)
               SizedBox(
                 width: double.infinity,
@@ -865,11 +556,8 @@ class BookingsTab extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    isAr ? 'تقييم الفني' : 'Rate technician',
-                    style: GoogleFonts.manrope(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    S.k('rate_technician'),
+                    style: _font(15, weight: FontWeight.w800, color: Colors.white),
                   ),
                 ),
               ),
@@ -885,10 +573,7 @@ class BookingsTab extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    isAr ? 'شكراً لتقييمك!' : 'Thanks for rating!',
-                    style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
-                  ),
+                  Text(S.k('thanks_rating'), style: _font(14, color: kGrey)),
                 ],
               ),
           ],
@@ -899,13 +584,12 @@ class BookingsTab extends StatelessWidget {
 
   void _rate(BuildContext context, Booking b) {
     int stars = 5;
-    final isAr = appLocale.value.languageCode == 'ar';
 
     showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(isAr ? 'تقييم الفني' : 'Rate your technician'),
+          title: Text(S.k('rate_technician')),
           content: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(
@@ -923,14 +607,14 @@ class BookingsTab extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text(isAr ? 'لاحقاً' : 'Later'),
+              child: Text(S.k('later')),
             ),
             TextButton(
               onPressed: () {
                 BookingStore.instance.rate(b, stars);
                 Navigator.pop(ctx);
               },
-              child: Text(isAr ? 'إرسال' : 'Submit'),
+              child: Text(S.k('submit')),
             ),
           ],
         ),
@@ -940,66 +624,61 @@ class BookingsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAr = appLocale.value.languageCode == 'ar';
+    return ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, _, _) {
+        return Scaffold(
+          backgroundColor: kBg,
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: BookingStore.instance,
+              builder: (context, _) {
+                final active = BookingStore.instance.active;
+                final past = BookingStore.instance.past;
 
-    return Scaffold(
-      backgroundColor: kBg,
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: BookingStore.instance,
-          builder: (context, _) {
-            final active = BookingStore.instance.active;
-            final past = BookingStore.instance.past;
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isAr ? 'طلبات الصيانة' : 'Bookings',
-                    style: GoogleFonts.manrope(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: kNavy,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    isAr
-                        ? 'متابعة مراحل العمل والدفع وتحديد السعر مع الفني'
-                        : 'Track work status, agreed price, and payments.',
-                    style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
-                  ),
-                  const SizedBox(height: 20),
-
-                  _sectionLabel(isAr ? 'الطلبات الجارية' : 'ACTIVE BOOKINGS'),
-                  if (active.isEmpty)
-                    _emptyActiveCard(context, isAr)
-                  else
-                    ...active.map(
-                      (b) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _bookingCard(context, b, isAr),
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        S.bookings,
+                        style: _font(28, weight: FontWeight.w800),
                       ),
-                    ),
-
-                  if (past.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    _sectionLabel(isAr ? 'الطلبات السابقة' : 'PAST BOOKINGS'),
-                    ...past.map(
-                      (b) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _bookingCard(context, b, isAr),
+                      const SizedBox(height: 6),
+                      Text(
+                        S.k('bookings_subtitle'),
+                        style: _font(14, color: kGrey),
                       ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        ),
-      ),
+                      const SizedBox(height: 20),
+                      _sectionLabel(S.k('active_bookings')),
+                      if (active.isEmpty)
+                        _emptyActiveCard(context)
+                      else
+                        ...active.map(
+                          (b) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _bookingCard(context, b),
+                          ),
+                        ),
+                      if (past.isNotEmpty) ...[
+                        const SizedBox(height: 20),
+                        _sectionLabel(S.k('past_bookings')),
+                        ...past.map(
+                          (b) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _bookingCard(context, b),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }

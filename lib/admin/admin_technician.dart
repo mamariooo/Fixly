@@ -1,13 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../core/database/firestore_paths.dart';
 import '../core/models/admin_models.dart';
 import '../core/models/app_user.dart';
+import '../core/services/notification_store.dart';
+import '../core/services/storage_service.dart';
 import 'admin_home.dart';
 import 'admin_theme.dart';
 import 'admin_widgets.dart';
 
-/// Admin → Technicians (مراجعة طلبات انضمام الفنيين: موافقة / رفض).
+/// Admin -> Technicians (review applications, view private ID docs via signed URLs, approve / reject).
 class AdminTechniciansPage extends StatefulWidget {
   final VoidCallback? onOpenMenu;
 
@@ -18,7 +21,7 @@ class AdminTechniciansPage extends StatefulWidget {
 }
 
 class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
-  AdminAppFilterStatus? _filter; // null = الكل
+  AdminAppFilterStatus? _filter;
   final Set<String> _processingIds = {};
 
   String _statusLabel(AdminAppFilterStatus s) {
@@ -43,24 +46,155 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
     }
   }
 
+  Future<void> _viewDocument(AdminTechApplication item) async {
+    final path = item.idDocumentPath;
+    if (path == null || path.trim().isEmpty) {
+      showAdminToast(
+        context,
+        tr(
+          'No private document file uploaded for this application.',
+          'لا يوجد مستند مرفوع لهذا الطلب.',
+        ),
+      );
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      final signedUrl = await StorageService.instance
+          .getPrivateDocumentSignedUrl(path);
+      if (!mounted) return;
+      Navigator.pop(context); // dismiss loader
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            '${tr('ID Document', 'مستند الهوية')} · ${item.name}',
+            style: aText(16, weight: FontWeight.w800),
+          ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    signedUrl,
+                    fit: BoxFit.contain,
+                    height: 300,
+                    errorBuilder: (_, _, _) => Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        tr(
+                          'Preview unavailable for this file type (e.g. PDF).',
+                          'المعاينة غير متاحة لهذا النوع من الملفات.',
+                        ),
+                        style: aText(13, color: A.grey),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr(
+                    'Temporary signed URL expires automatically in 5 minutes.',
+                    'رابط مؤقت وآمن ينتهي تلقائياً خلال 5 دقائق.',
+                  ),
+                  style: aText(11, weight: FontWeight.w500, color: A.grey),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('Close', 'إغلاق')),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context); // dismiss loader
+      showAdminToast(
+        context,
+        tr('Failed to load document: $e', 'تعذر تحميل المستند: $e'),
+      );
+    }
+  }
+
+  Future<String?> _askRejectionReason() async {
+    final ctrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Reject Application', 'رفض الطلب')),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText: tr(
+              'Optional reason (e.g. unclear ID photo)',
+              'سبب الرفض (اختياري)',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Cancel', 'إلغاء')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(
+              tr('Reject', 'رفض'),
+              style: aText(13, color: A.redText),
+            ),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    return reason;
+  }
+
   Future<void> _updateApplicationStatus({
     required AdminTechApplication item,
     required bool approve,
   }) async {
     if (_processingIds.contains(item.docId)) return;
+
+    String? rejectionReason;
+    if (!approve) {
+      rejectionReason = await _askRejectionReason();
+      if (rejectionReason == null || !mounted) return;
+    }
+
     setState(() => _processingIds.add(item.docId));
 
     try {
       final db = FirebaseFirestore.instance;
-      final appRef = db.collection('technicianApplications').doc(item.docId);
-      final userRef = db.collection('users').doc(item.docId);
-      final profileRef = db.collection('technicianProfiles').doc(item.docId);
+      final appRef = db
+          .collection(FirestorePaths.technicianApplications)
+          .doc(item.docId);
+      final userRef = db.collection(FirestorePaths.users).doc(item.docId);
+      final profileRef = db
+          .collection(FirestorePaths.technicianProfiles)
+          .doc(item.docId);
 
       final batch = db.batch();
 
       if (approve) {
         batch.set(appRef, {
           'status': 'approved',
+          'rejectionReason': FieldValue.delete(),
           'reviewedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -74,11 +208,14 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
         }, SetOptions(merge: true));
 
         batch.set(profileRef, {
+          'uid': item.docId,
           'name': item.name,
           'fullName': item.name,
           'phone': item.phone,
           'specialty': item.skill,
           'area': item.area,
+          'bio': item.bio,
+          'hourlyRate': item.hourlyRate,
           'status': 'active',
           'isAvailable': true,
           'updatedAt': FieldValue.serverTimestamp(),
@@ -86,6 +223,8 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
       } else {
         batch.set(appRef, {
           'status': 'rejected',
+          if (rejectionReason != null && rejectionReason.isNotEmpty)
+            'rejectionReason': rejectionReason,
           'reviewedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
@@ -103,6 +242,19 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
       }
 
       await batch.commit();
+
+      await NotificationStore.instance.add(
+        userId: item.docId,
+        audience: NotificationAudience.technician,
+        title: approve
+            ? 'تمت الموافقة على طلب الانضمام كفني'
+            : 'تم رفض طلب الانضمام كفني',
+        body: approve
+            ? 'مبروك! يمكنك الآن التبديل إلى وضع الفني واستقبال الطلبات.'
+            : (rejectionReason != null && rejectionReason.isNotEmpty
+                  ? 'السبب: $rejectionReason'
+                  : 'يمكنك مراجعة البيانات وإعادة التقديم.'),
+      );
 
       if (!mounted) return;
       showAdminToast(
@@ -158,6 +310,8 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
 
   Widget _card(AdminTechApplication a) {
     final isBusy = _processingIds.contains(a.docId);
+    final hasPrivateDoc =
+        a.idDocumentPath != null && a.idDocumentPath!.trim().isNotEmpty;
 
     return AdminCard(
       child: Column(
@@ -179,9 +333,20 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
             tr('${a.years} years', '${a.years} سنة'),
           ),
           _info(tr('Area', 'المنطقة'), a.area),
-          _info(tr('ID photo', 'صورة الهوية'), a.idPhoto),
+          _info(tr('ID file', 'ملف الهوية'), a.idPhoto),
+          if (hasPrivateDoc) ...[
+            const SizedBox(height: 6),
+            TextButton.icon(
+              onPressed: () => _viewDocument(a),
+              icon: const Icon(Icons.verified_user_outlined, size: 18),
+              label: Text(
+                tr('View Private ID Document', 'عرض مستند الهوية الآمن'),
+                style: aText(13, color: A.blue),
+              ),
+            ),
+          ],
           if (a.status == AdminAppFilterStatus.pending) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -244,7 +409,7 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
 
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
-          .collection('technicianApplications')
+          .collection(FirestorePaths.technicianApplications)
           .snapshots(),
       builder: (context, snapshot) {
         final docs = snapshot.data?.docs ?? const [];

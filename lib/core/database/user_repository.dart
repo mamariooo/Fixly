@@ -24,13 +24,37 @@ class UserRepository {
 
   final FirebaseFirestore _db;
   CollectionReference get _users => _db.collection(FirestorePaths.users);
-  CollectionReference get _techProfiles =>
-      _db.collection(FirestorePaths.technicianProfiles);
+  CollectionReference get _apps =>
+      _db.collection(FirestorePaths.technicianApplications);
+  CollectionReference get _admins => _db.collection(FirestorePaths.admins);
 
   Future<AppUser?> getUserById(String uid) async {
     final doc = await _users.doc(uid).get();
     if (!doc.exists || doc.data() == null) return null;
     return AppUser.fromMap(doc.data()! as Map<String, dynamic>, doc.id);
+  }
+
+  /// Checks whether [uid] is an active admin via ID token custom claims,
+  /// `admins/{uid}`, or `users/{uid}` (`role == admin && accountStatus == active`).
+  Future<bool> isVerifiedAdmin(User firebaseUser) async {
+    try {
+      final tokenResult = await firebaseUser.getIdTokenResult(true);
+      final claims = tokenResult.claims ?? const <String, dynamic>{};
+      if (claims['admin'] == true || claims['role'] == 'admin') {
+        return true;
+      }
+    } catch (_) {}
+
+    try {
+      final adminDoc = await _admins.doc(firebaseUser.uid).get();
+      if (adminDoc.exists) {
+        final data = adminDoc.data() as Map<String, dynamic>? ?? {};
+        if (data['active'] == true) return true;
+      }
+    } catch (_) {}
+
+    final appUser = await getUserById(firebaseUser.uid);
+    return appUser != null && appUser.isAdmin;
   }
 
   Future<bool> isPhoneTaken(String phone, {String? excludeUid}) async {
@@ -66,7 +90,11 @@ class UserRepository {
     return AppUser.fromMap(doc.data() as Map<String, dynamic>, doc.id);
   }
 
-  /// ينشئ وثيقة مستخدم جديدة مع دعم الدور المزدوج (Dual Role)
+  /// Creates the initial Firestore user document.
+  ///
+  /// Never creates active technicians or admins directly; technicians always
+  /// start with `pending_approval` and `activeRole: client` until an Admin
+  /// approves their application.
   Future<void> createUserDoc({
     required User firebaseUser,
     required String fullName,
@@ -78,7 +106,6 @@ class UserRepository {
   }) async {
     final existing = await _users.doc(firebaseUser.uid).get();
     if (existing.exists) {
-      // إذا كان الحساب موجوداً بالفعل، نقوم بتحديث تسجيل الدخول
       await updateLastLogin(firebaseUser.uid);
       return;
     }
@@ -88,7 +115,7 @@ class UserRepository {
       if (taken) {
         throw FirebaseAuthException(
           code: 'phone-already-in-use',
-          message: 'رقم الهاتف مستخدم بالفعل في حساب آخر.',
+          message: 'This phone number is already registered.',
         );
       }
     }
@@ -98,120 +125,49 @@ class UserRepository {
         .toSet()
         .toList();
 
-    final isTech = role == UserRole.technician;
-    final isAdminRole = role == UserRole.admin;
+    // Never allow client sign-up/Google sign-in to create an admin account.
+    final safeRole = role == UserRole.admin ? UserRole.client : role;
+    final isTech = safeRole == UserRole.technician;
+    final status = isTech
+        ? AccountStatus.pendingApproval
+        : AccountStatus.active;
 
-    final AccountStatus status;
-    if (isTech) {
-      status = AccountStatus.pendingApproval;
-    } else {
-      status = AccountStatus.active;
-    }
     final normalizedPhone = (phone != null && phone.trim().isNotEmpty)
         ? normalizeEgyptPhone(phone)
         : null;
+
     final user = AppUser(
       uid: firebaseUser.uid,
       email: (firebaseUser.email ?? '').trim().toLowerCase(),
       fullName: fullName.trim(),
       phone: normalizedPhone,
       photoUrl: firebaseUser.photoURL,
-      role: role,
+      role: safeRole,
       accountStatus: status,
       isProfileComplete: isProfileComplete,
       authProviders: providers,
       area: area?.trim(),
-      isClient: !isAdminRole, // عميل افتراضياً ما عدا الأدمن
+      isClient: true,
       isTechnician: isTech,
-      activeRole: isTech ? UserRole.client : role,
+      activeRole: UserRole.client,
       technicianSpecialty: specialty,
+      isAvailable: !isTech,
     );
 
     await _users.doc(firebaseUser.uid).set(user.toMap());
-
-    if (isTech) {
-      await _techProfiles.doc(firebaseUser.uid).set({
-        'name': fullName.trim(),
-        'fullName': fullName.trim(),
-        'phone': normalizedPhone ?? '',
-        'specialty': specialty ?? 'General',
-        'area': area?.trim() ?? 'القاهرة',
-        'rating': 0.0,
-        'ratingCount': 0,
-        'hourlyRate': 180,
-        'isExpert': false,
-        'isAvailable': false,
-        'status': 'pending_approval',
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    }
   }
 
-  /// تفعيل دور الفني للمستخدم الحالي (ليصبح عميلاً وفنياً في نفس الوقت)
-  /// تقديم طلب تفعيل دور الفني (يظل معلقاً حتى موافقة الأدمن)
-  /// لا يتم تفعيل activeRole=technician إلا بعد الموافقة.
-  Future<void> enableTechnicianRole(
-    String uid, {
-    required String specialty,
-    String? bio,
-    int? hourlyRate,
-    bool isExpert = false,
-    String? area,
-  }) async {
-    final updateData = <String, dynamic>{
-      'isTechnician': true, // طلب مسجل
-      'technicianSpecialty': specialty,
-      'isExpert': isExpert,
-      'hourlyRate': hourlyRate ?? 180,
-      'accountStatus': AccountStatus.pendingApproval.toFirestore(),
-      // نبقي activeRole على client حتى الموافقة
-      'activeRole': UserRole.client.toJson(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    if (bio != null) updateData['bio'] = bio;
-    if (area != null) updateData['area'] = area;
-
-    await _users.doc(uid).set(updateData, SetOptions(merge: true));
-
-    // إضافة إلى جدول الفنيين كـ pending (الأدمن يرى الطلب)
-    final userDoc = await _users.doc(uid).get();
-    final name = (userDoc.data() as Map?)?['fullName'] ?? 'فني Fixly';
-    final phone = (userDoc.data() as Map?)?['phone'] ?? '';
-
-    // الأدمن بيقرأ الطلبات من technicianApplications فلازم نكتب هنا كمان
-    await _db.collection(FirestorePaths.technicianApplications).doc(uid).set({
-      'uid': uid,
-      'fullName': name,
-      'phone': phone,
-      'email': (userDoc.data() as Map?)?['email'] ?? '',
-      'skill': specialty,
-      'years': '',
-      'area': area ?? (userDoc.data() as Map?)?['area'] ?? 'القاهرة',
-      'idPhotoName': '',
-      'role': 'technician',
-      'status': 'pending_approval',
-      'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-
-    await _techProfiles.doc(uid).set({
-      'name': name,
-      'fullName': name,
-      'phone': phone,
-      'specialty': specialty,
-      'bio': bio ?? '',
-      'isExpert': isExpert,
-      'hourlyRate': hourlyRate ?? 180,
-      'area': area ?? 'القاهرة',
-      'rating': 0.0,
-      'ratingCount': 0,
-      'isAvailable': false,
-      'status': 'pending_approval',
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-  }
-
-  /// التبديل السريع بين وضع العميل ووضع الفني (مع حماية الموافقة)
+  /// Switches active role between Client and approved Technician.
+  ///
+  /// - Technicians switching to Client retain their technician profile,
+  ///   application history, and service records.
+  /// - Clients CANNOT switch to Technician without an admin-approved account.
+  /// - No user can switch to Admin via this method.
   Future<void> switchActiveRole(String uid, UserRole newRole) async {
+    if (newRole == UserRole.admin) {
+      throw Exception('Cannot switch to admin role.');
+    }
+
     if (newRole == UserRole.technician) {
       final user = await getUserById(uid);
       if (user == null ||
@@ -221,7 +177,21 @@ class UserRepository {
           'Cannot switch to technician mode: account is pending approval or not approved.',
         );
       }
+
+      // Cross-check application status if an application record exists.
+      final appDoc = await _apps.doc(uid).get();
+      if (appDoc.exists && appDoc.data() != null) {
+        final appStatus = (appDoc.data()! as Map<String, dynamic>)['status']
+            ?.toString()
+            .toLowerCase();
+        if (appStatus != 'approved' && appStatus != 'active') {
+          throw Exception(
+            'Cannot switch to technician mode: technician application is not approved.',
+          );
+        }
+      }
     }
+
     await _users.doc(uid).set({
       'activeRole': newRole.toJson(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -232,6 +202,40 @@ class UserRepository {
     await _users.doc(uid).set({
       'lastLoginAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+  }
+
+  /// Safe profile field update: never modifies role, isTechnician,
+  /// accountStatus, or activeRole.
+  Future<void> updateSafeProfile({
+    required String uid,
+    String? fullName,
+    String? phone,
+    String? area,
+    String? photoUrl,
+  }) async {
+    final data = <String, dynamic>{
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    if (fullName != null && fullName.trim().isNotEmpty) {
+      data['fullName'] = fullName.trim();
+    }
+    if (phone != null && phone.trim().isNotEmpty) {
+      final taken = await isPhoneTaken(phone, excludeUid: uid);
+      if (taken) {
+        throw FirebaseAuthException(
+          code: 'phone-already-in-use',
+          message: 'This phone number is already registered.',
+        );
+      }
+      data['phone'] = normalizeEgyptPhone(phone);
+    }
+    if (area != null && area.trim().isNotEmpty) {
+      data['area'] = area.trim();
+    }
+    if (photoUrl != null && photoUrl.trim().isNotEmpty) {
+      data['photoUrl'] = photoUrl.trim();
+    }
+    await _users.doc(uid).set(data, SetOptions(merge: true));
   }
 
   Future<void> completeProfileOnly({
