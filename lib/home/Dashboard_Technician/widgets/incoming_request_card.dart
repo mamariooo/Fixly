@@ -183,7 +183,23 @@ class IncomingRequestCard extends StatelessWidget {
                       final p = req.photoUrls[idx];
                       return ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: !kIsWeb && File(p).existsSync()
+                        child: p.startsWith('http')
+                            ? Image.network(
+                                p,
+                                width: 90,
+                                height: 90,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 90,
+                                  height: 90,
+                                  color: const Color(0xFFE5EAF1),
+                                  child: const Icon(
+                                    Icons.broken_image_outlined,
+                                    color: kGrey,
+                                  ),
+                                ),
+                              )
+                            : !kIsWeb && File(p).existsSync()
                             ? Image.file(
                                 File(p),
                                 width: 90,

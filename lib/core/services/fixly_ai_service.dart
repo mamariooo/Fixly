@@ -39,10 +39,29 @@ class FixlyAiService {
     }
   }
 
+  /// بيبني الموديل بنفس الإعدادات للحالتين (رسالة واحدة أو محادثة).
+  GenerativeModel _buildModel() {
+    return FirebaseAI.googleAI().generativeModel(
+      model: AiConfig.geminiModel,
+      generationConfig: GenerationConfig(
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      ),
+      systemInstruction: Content.system(_systemPrompt()),
+    );
+  }
+
+  /// بيفتح جلسة محادثة جديدة. الجلسة بتحتفظ بتاريخ الرسائل (نص وصور) عشان
+  /// Gemini يفتكر اللي اتقال قبل كده. شاشة الشات بتعمل واحدة وتمررها لكل رسالة.
+  ChatSession startDiagnosisChat() => _buildModel().startChat();
+
+  /// لو [chat] اتبعت، الرسالة بتتبعت جوه المحادثة وبتفضل في تاريخها.
+  /// من غيره، كل استدعاء مستقل (زي شاشة تحليل الصور).
   Future<AiDiagnosisResult> diagnoseProblem({
     required String description,
     Uint8List? imageBytes,
     String? mimeType,
+    ChatSession? chat,
   }) async {
     final cleanText = description.trim();
     final hasImage = imageBytes != null && imageBytes.isNotEmpty;
@@ -62,15 +81,6 @@ class FixlyAiService {
     }
 
     try {
-      final model = FirebaseAI.googleAI().generativeModel(
-        model: AiConfig.geminiModel,
-        generationConfig: GenerationConfig(
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        ),
-        systemInstruction: Content.system(_systemPrompt()),
-      );
-
       final parts = <Part>[
         TextPart(
           cleanText.isEmpty
@@ -85,9 +95,12 @@ class FixlyAiService {
         parts.add(InlineDataPart(_resolveMimeType(mimeType), imageBytes));
       }
 
-      final response = await model
-          .generateContent([Content.multi(parts)])
-          .timeout(const Duration(seconds: 45));
+      final message = Content.multi(parts);
+      final response = chat != null
+          ? await chat.sendMessage(message).timeout(const Duration(seconds: 45))
+          : await _buildModel()
+                .generateContent([message])
+                .timeout(const Duration(seconds: 45));
       final responseText = response.text;
       if (responseText == null || responseText.trim().isEmpty) {
         throw const FormatException('AI returned an empty diagnosis.');
@@ -152,7 +165,9 @@ class FixlyAiService {
 You are Fixly's home-maintenance triage assistant. Respond in $language.
 Use the attached image as evidence when one is provided. If the user also
 describes the issue, prioritize that description and use the image to clarify
-it. Never claim to see details that are not visible, infer hidden damage, or
+it. You may receive earlier messages from the same conversation: use them as
+context, and when the user answers your follow-up question, return an updated
+diagnosis instead of repeating the question. Never claim to see details that are not visible, infer hidden damage, or
 state a cause as certain when the image does not prove it. If the image is
 unclear, unrelated to home maintenance, or insufficient to identify an issue,
 say so and ask one concise follow-up question in issueSummary.

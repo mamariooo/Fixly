@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:firebase_ai/firebase_ai.dart' show ChatSession;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +10,7 @@ import '../core/models/technician_model.dart';
 import '../core/services/booking_store.dart';
 import '../core/services/database_seeder.dart';
 import '../core/services/fixly_ai_service.dart';
+import '../core/services/storage_service.dart';
 import '../core/services/profile_store.dart';
 import '../core/theme/app_colors.dart';
 import '../core/utils/address_dialog.dart';
@@ -165,7 +167,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
   bool _isTyping = false;
   bool _isCreatingBooking = false;
   final Set<String> _requestedTechIds = {};
-  final List<String> _attachedPhotos = [];
+  // الصور المرفقة بالبايتات، عشان نرفعها على Storage وقت إرسال الطلب.
+  final List<({Uint8List bytes, String name})> _attachedPhotos = [];
+  // روابط الصور بعد الرفع (بنرفع مرة واحدة حتى لو اتبعت لأكتر من فني).
+  List<String>? _uploadedPhotoUrls;
+
+  // جلسة المحادثة مع Gemini: بتحتفظ بتاريخ الرسائل عشان الـ AI يفتكر.
+  late final ChatSession _aiChat = FixlyAiService.instance.startDiagnosisChat();
 
   final List<_ChatMessage> _messages = [];
 
@@ -226,7 +234,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
     String? initialText,
     String? mimeType,
   ) async {
-    if (path != null) _attachedPhotos.add(path);
+    var photoBytes = bytes;
+    if (photoBytes == null && path != null && !kIsWeb) {
+      try {
+        photoBytes = await File(path).readAsBytes();
+      } catch (_) {}
+    }
+    if (photoBytes != null) {
+      _attachedPhotos.add((
+        bytes: photoBytes,
+        name: path?.split(RegExp(r'[\\/]')).last ?? 'photo.jpg',
+      ));
+      _uploadedPhotoUrls = null;
+    }
 
     setState(() {
       _messages.add(
@@ -259,6 +279,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         description: userText,
         imageBytes: bytes,
         mimeType: mimeType,
+        chat: _aiChat,
       );
 
       if (!mounted) return;
@@ -373,7 +394,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (file == null || !mounted) return;
 
       final bytes = await file.readAsBytes();
-      _attachedPhotos.add(file.path);
+      _attachedPhotos.add((bytes: bytes, name: file.name));
+      _uploadedPhotoUrls = null;
 
       setState(() {
         _messages.add(
@@ -401,6 +423,20 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   Future<String?> _askAddress() => askAddress(context);
 
+  Future<List<String>> _uploadAttachedPhotos() async {
+    final urls = <String>[];
+    for (final photo in _attachedPhotos) {
+      final result = await StorageService.instance.uploadPublicImage(
+        bytes: photo.bytes,
+        fileName: photo.name,
+        folder: StorageFolder.serviceRequests,
+      );
+      final url = result.publicUrl;
+      if (url != null) urls.add(url);
+    }
+    return urls;
+  }
+
   /// إرسال الطلب للفني بالصور وملخص الـ AI
   Future<void> _sendJobToTechnician({
     required TechnicianModel tech,
@@ -424,6 +460,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     setState(() => _isCreatingBooking = true);
 
     try {
+      // ارفع الصور على Firebase Storage الأول (مرة واحدة) وخد الروابط.
+      _uploadedPhotoUrls ??= await _uploadAttachedPhotos();
+
       await BookingStore.instance.create(
         service: service,
         issue: issue,
@@ -435,7 +474,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         technicianPhone: tech.phone,
         aiSummary: aiSummary,
         needsExpert: needsExpert,
-        photoUrls: List<String>.from(_attachedPhotos),
+        photoUrls: _uploadedPhotoUrls ?? const [],
       );
 
       if (!mounted) return;
