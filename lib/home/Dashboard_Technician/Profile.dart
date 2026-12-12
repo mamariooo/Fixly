@@ -7,9 +7,11 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../Login/Login.dart';
 import '../home.dart';
 import '../../core/database/firestore_paths.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/database/user_repository.dart';
 import '../../core/models/app_user.dart';
 import '../../core/services/auth_service.dart';
+import '../../main.dart' show changeLanguage;
 
 const Color kProfileNavy = Color(0xFF1C3358);
 const Color kProfileBg = Color(0xFFF5F7FB);
@@ -29,9 +31,9 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
   final AuthService _authService = AuthService();
   final UserRepository _userRepo = UserRepository();
 
-  String _name = 'أحمد محمد';
-  String _specialty = 'فني صيانة';
-  String _area = 'مدينة نصر، القاهرة';
+  String _name = '';
+  String _specialty = '';
+  String _area = '';
   String _phone = '';
   String _email = '';
   double _rating = 4.8;
@@ -88,7 +90,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
   }
 
   TextStyle text(double size, FontWeight weight, Color color) {
-    return GoogleFonts.cairo(fontSize: size, fontWeight: weight, color: color);
+    final font = S.isAr ? GoogleFonts.cairo : GoogleFonts.manrope;
+    return font(fontSize: size, fontWeight: weight, color: color);
   }
 
   Widget profileItem({
@@ -120,8 +123,8 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
         subtitle: subtitle == null
             ? null
             : Text(subtitle, style: text(12, FontWeight.w500, kProfileGrey)),
-        trailing: const Icon(
-          Icons.arrow_forward_ios,
+        trailing: Icon(
+          S.isAr ? Icons.arrow_back_ios : Icons.arrow_forward_ios,
           size: 16,
           color: kProfileGrey,
         ),
@@ -150,7 +153,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
     final saved = await showDialog<String>(
       context: context,
       builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: S.isAr ? TextDirection.rtl : TextDirection.ltr,
         child: AlertDialog(
           title: Text(title, style: text(18, FontWeight.w800, kProfileNavy)),
           content: TextField(
@@ -160,11 +163,11 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
+              child: Text(S.t('Cancel', 'إلغاء')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: const Text('حفظ'),
+              child: Text(S.t('Save', 'حفظ')),
             ),
           ],
         ),
@@ -194,7 +197,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
       if (fieldKey == 'area') _area = saved;
       if (fieldKey == 'phone') _phone = saved;
     });
-    showMessage('تم حفظ التعديلات');
+    showMessage(S.t('Changes saved', 'تم حفظ التعديلات'));
   }
 
   Future<void> _logout() async {
@@ -208,24 +211,38 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final displayName = _name.isNotEmpty ? _name : S.t('Technician', 'فني');
+    final displaySpecialty = _specialty.isNotEmpty
+        ? S.categoryLabel(_specialty)
+        : S.t('Home services', 'خدمات منزلية');
+    final displayArea = _area.isNotEmpty
+        ? _area
+        : S.t('Service area not set', 'لم تحدد منطقة الخدمة');
     final personalSubtitle = _phone.isEmpty && _email.isEmpty
-        ? 'الاسم ورقم الهاتف والبريد الإلكتروني'
+        ? S.t(
+            'Name, phone number, and email',
+            'الاسم ورقم الهاتف والبريد الإلكتروني',
+          )
         : [
             if (_phone.isNotEmpty) _phone,
             if (_email.isNotEmpty) _email,
           ].join(' · ');
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: kProfileBg,
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
-          title: Text('حسابي', style: text(22, FontWeight.w800, kProfileNavy)),
+          title: Text(
+            S.t('Profile', 'حسابي'),
+            style: text(22, FontWeight.w800, kProfileNavy),
+          ),
           actions: [
             IconButton(
-              onPressed: () => showMessage('الإعدادات قريبًا'),
+              onPressed: () =>
+                  showMessage(S.t('Settings coming soon', 'الإعدادات قريبًا')),
               icon: const Icon(Icons.settings_outlined, color: kProfileNavy),
             ),
           ],
@@ -260,10 +277,13 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Text(_name, style: text(23, FontWeight.w800, Colors.white)),
+                    Text(
+                      displayName,
+                      style: text(22, FontWeight.w800, Colors.white),
+                    ),
                     const SizedBox(height: 4),
                     Text(
-                      _specialty,
+                      displaySpecialty,
                       style: text(14, FontWeight.w500, Colors.white70),
                     ),
                     const SizedBox(height: 14),
@@ -277,7 +297,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        'حساب فني',
+                        S.t('Technician account', 'حساب فني'),
                         style: text(12, FontWeight.w700, Colors.white),
                       ),
                     ),
@@ -287,13 +307,19 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
 
               const SizedBox(height: 28),
 
-              Text('حسابك', style: text(20, FontWeight.w800, kProfileNavy)),
+              Text(
+                S.t('Your account', 'حسابك'),
+                style: text(19, FontWeight.w800, kProfileNavy),
+              ),
               const SizedBox(height: 14),
 
               profileItem(
                 icon: Icons.swap_horiz,
-                title: 'التبديل إلى وضع العميل',
-                subtitle: 'استخدم Fixly كعميل لطلب فنيين وصيانة منزلك',
+                title: S.t('Switch to client mode', 'التبديل إلى وضع العميل'),
+                subtitle: S.t(
+                  'Use Fixly to book technicians and home services',
+                  'استخدم Fixly كعميل لطلب فنيين وصيانة منزلك',
+                ),
                 iconColor: const Color(0xFF1B4FA8),
                 onTap: () async {
                   final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -313,10 +339,10 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
 
               profileItem(
                 icon: Icons.person_outline,
-                title: 'البيانات الشخصية',
+                title: S.t('Personal information', 'البيانات الشخصية'),
                 subtitle: personalSubtitle,
                 onTap: () => _editFieldDialog(
-                  title: 'الاسم الكامل',
+                  title: S.t('Full name', 'الاسم الكامل'),
                   fieldKey: 'fullName',
                   initialValue: _name,
                   isTechProfileField: false,
@@ -325,10 +351,10 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
 
               profileItem(
                 icon: Icons.build_outlined,
-                title: 'التخصصات والخدمات',
-                subtitle: _specialty,
+                title: S.t('Skills and services', 'التخصصات والخدمات'),
+                subtitle: displaySpecialty,
                 onTap: () => _editFieldDialog(
-                  title: 'التخصص',
+                  title: S.t('Specialty', 'التخصص'),
                   fieldKey: 'specialty',
                   initialValue: _specialty,
                   isTechProfileField: true,
@@ -337,10 +363,10 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
 
               profileItem(
                 icon: Icons.location_on_outlined,
-                title: 'منطقة الخدمة',
-                subtitle: _area,
+                title: S.t('Service area', 'منطقة الخدمة'),
+                subtitle: displayArea,
                 onTap: () => _editFieldDialog(
-                  title: 'منطقة الخدمة',
+                  title: S.t('Service area', 'منطقة الخدمة'),
                   fieldKey: 'area',
                   initialValue: _area,
                   isTechProfileField: false,
@@ -349,46 +375,80 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
 
               profileItem(
                 icon: Icons.star_outline,
-                title: 'التقييمات',
-                subtitle: 'تقييمك الحالي ${_rating.toStringAsFixed(1)}',
-                onTap: () =>
-                    showMessage('تقييمك الحالي ${_rating.toStringAsFixed(1)}'),
+                title: S.t('Ratings', 'التقييمات'),
+                subtitle: S.t(
+                  'Your current rating: ${_rating.toStringAsFixed(1)}',
+                  'تقييمك الحالي ${_rating.toStringAsFixed(1)}',
+                ),
+                onTap: () => showMessage(
+                  S.t(
+                    'Your current rating: ${_rating.toStringAsFixed(1)}',
+                    'تقييمك الحالي ${_rating.toStringAsFixed(1)}',
+                  ),
+                ),
+              ),
+
+              profileItem(
+                icon: Icons.translate,
+                title: S.t('Language', 'اللغة'),
+                subtitle: S.isAr ? 'AR' : 'EN',
+                onTap: () => changeLanguage(S.isAr ? 'en' : 'ar'),
               ),
 
               const SizedBox(height: 12),
 
               Text(
-                'الإعدادات والدعم',
-                style: text(20, FontWeight.w800, kProfileNavy),
+                S.t('Settings and support', 'الإعدادات والدعم'),
+                style: text(19, FontWeight.w800, kProfileNavy),
               ),
               const SizedBox(height: 14),
 
               profileItem(
                 icon: Icons.notifications_none,
-                title: 'الإشعارات',
-                subtitle: 'إدارة تنبيهات الطلبات',
-                onTap: () => showMessage('إعدادات الإشعارات قريبًا'),
+                title: S.t('Notifications', 'الإشعارات'),
+                subtitle: S.t('Manage request alerts', 'إدارة تنبيهات الطلبات'),
+                onTap: () => showMessage(
+                  S.t(
+                    'Notification settings coming soon',
+                    'إعدادات الإشعارات قريبًا',
+                  ),
+                ),
               ),
 
               profileItem(
                 icon: Icons.lock_outline,
-                title: 'الخصوصية والأمان',
-                subtitle: 'إدارة كلمة المرور وأمان الحساب',
-                onTap: () => showMessage('إعدادات الخصوصية قريبًا'),
+                title: S.t('Privacy and security', 'الخصوصية والأمان'),
+                subtitle: S.t(
+                  'Manage your password and account security',
+                  'إدارة كلمة المرور وأمان الحساب',
+                ),
+                onTap: () => showMessage(
+                  S.t(
+                    'Privacy settings coming soon',
+                    'إعدادات الخصوصية قريبًا',
+                  ),
+                ),
               ),
 
               profileItem(
                 icon: Icons.help_outline,
-                title: 'المساعدة والدعم',
-                subtitle: 'تواصل مع فريق Fixly',
-                onTap: () => showMessage('صفحة الدعم قريبًا'),
+                title: S.t('Help and support', 'المساعدة والدعم'),
+                subtitle: S.t('Contact the Fixly team', 'تواصل مع فريق Fixly'),
+                onTap: () => showMessage(
+                  S.t('Support page coming soon', 'صفحة الدعم قريبًا'),
+                ),
               ),
 
               profileItem(
                 icon: Icons.info_outline,
-                title: 'عن Fixly',
-                subtitle: 'معلومات عن التطبيق',
-                onTap: () => showMessage('Fixly - خدمات الصيانة المنزلية'),
+                title: S.t('About Fixly', 'عن Fixly'),
+                subtitle: S.t('App information', 'معلومات عن التطبيق'),
+                onTap: () => showMessage(
+                  S.t(
+                    'Fixly - home services',
+                    'Fixly - خدمات الصيانة المنزلية',
+                  ),
+                ),
               ),
 
               const SizedBox(height: 12),
@@ -396,21 +456,26 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
               // تسجيل الخروج
               profileItem(
                 icon: Icons.logout,
-                title: 'تسجيل الخروج',
+                title: S.t('Log out', 'تسجيل الخروج'),
                 iconColor: Colors.red,
                 onTap: () {
                   showDialog(
                     context: context,
                     builder: (dialogContext) {
                       return Directionality(
-                        textDirection: TextDirection.rtl,
+                        textDirection: S.isAr
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
                         child: AlertDialog(
                           title: Text(
-                            'تسجيل الخروج',
+                            S.t('Log out', 'تسجيل الخروج'),
                             style: text(20, FontWeight.w800, kProfileNavy),
                           ),
                           content: Text(
-                            'هل أنت متأكد أنك تريد تسجيل الخروج؟',
+                            S.t(
+                              'Are you sure you want to log out?',
+                              'هل أنت متأكد أنك تريد تسجيل الخروج؟',
+                            ),
                             style: text(14, FontWeight.w500, kProfileGrey),
                           ),
                           actions: [
@@ -419,7 +484,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                                 Navigator.pop(dialogContext);
                               },
                               child: Text(
-                                'إلغاء',
+                                S.t('Cancel', 'إلغاء'),
                                 style: text(14, FontWeight.w700, kProfileGrey),
                               ),
                             ),
@@ -429,7 +494,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                                 await _logout();
                               },
                               child: Text(
-                                'تأكيد',
+                                S.t('Confirm', 'تأكيد'),
                                 style: text(14, FontWeight.w800, Colors.red),
                               ),
                             ),

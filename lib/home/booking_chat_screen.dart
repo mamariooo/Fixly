@@ -147,7 +147,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
       }, SetOptions(merge: true));
 
       if (clientId != null && clientId.isNotEmpty) {
-        await NotificationStore.instance.add(
+        NotificationStore.instance.add(
           userId: clientId,
           audience: NotificationAudience.customer,
           title: S.t('Chat started', 'تم بدء المحادثة'),
@@ -224,7 +224,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
       }, SetOptions(merge: true));
 
       if (widget.peerUserId != null && widget.peerUserId!.isNotEmpty) {
-        await NotificationStore.instance.add(
+        NotificationStore.instance.add(
           userId: widget.peerUserId,
           audience: widget.isSenderTechnician
               ? NotificationAudience.customer
@@ -265,12 +265,12 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(widget.peerName, style: _font(17, weight: FontWeight.w800)),
+                  Text(
+                    widget.peerName,
+                    style: _font(17, weight: FontWeight.w800),
+                  ),
                   if (widget.subtitle != null)
-                    Text(
-                      widget.subtitle!,
-                      style: _font(12, color: kGrey),
-                    ),
+                    Text(widget.subtitle!, style: _font(12, color: kGrey)),
                 ],
               ),
             ),
@@ -281,7 +281,8 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                     sessionSnap.data?.data() as Map<String, dynamic>?;
                 final open = _isSessionOpen(sessionData);
                 final expired = _isSessionExpired(sessionData);
-                final notStarted = sessionData == null ||
+                final notStarted =
+                    sessionData == null ||
                     (sessionData['status'] ?? 'not_started')
                             .toString()
                             .toLowerCase() ==
@@ -402,8 +403,8 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                               final data =
                                   docs[i].data() as Map<String, dynamic>? ?? {};
                               final text = (data['text'] ?? '').toString();
-                              final senderId =
-                                  (data['senderId'] ?? '').toString();
+                              final senderId = (data['senderId'] ?? '')
+                                  .toString();
                               final mine = senderId == uid;
                               return Align(
                                 alignment: mine
@@ -418,7 +419,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                                   constraints: BoxConstraints(
                                     maxWidth:
                                         MediaQuery.of(context).size.width *
-                                            0.75,
+                                        0.75,
                                   ),
                                   decoration: BoxDecoration(
                                     color: mine ? kNavy : Colors.white,
@@ -467,7 +468,9 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                                 ),
                               ),
                               InkWell(
-                                onTap: _sending ? null : () => _send(sessionData),
+                                onTap: _sending
+                                    ? null
+                                    : () => _send(sessionData),
                                 customBorder: const CircleBorder(),
                                 child: Container(
                                   width: 48,

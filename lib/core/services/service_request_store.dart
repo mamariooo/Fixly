@@ -1,12 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../database/firestore_paths.dart';
-import '../models/booking.dart';
 import '../models/service_request.dart';
 
-/// Backward-compatible wrapper over `service_requests` that writes canonical
-/// fields (`clientId` + `customerId`, `service` + `category`, `issue` + `description`)
-/// so all reads remain unified with [BookingStore].
+/// Stores customer complaints / AI-assisted requests and notifies technicians.
 class ServiceRequestStore {
   ServiceRequestStore({FirebaseFirestore? firestore})
     : _db = firestore ?? FirebaseFirestore.instance;
@@ -16,6 +13,7 @@ class ServiceRequestStore {
   CollectionReference get _col =>
       _db.collection(FirestorePaths.serviceRequests);
 
+  /// Create a new request from customer (with optional image + AI summary).
   Future<String> createRequest({
     required String customerId,
     required String customerName,
@@ -27,28 +25,26 @@ class ServiceRequestStore {
     String? area,
   }) async {
     final doc = _col.doc();
-    final booking = Booking(
+    final req = ServiceRequest(
       id: doc.id,
-      service: category ?? 'General',
-      issue: description,
-      urgency: 'Medium',
-      createdAt: DateTime.now(),
-      clientId: customerId,
-      clientName: customerName,
-      clientPhone: customerPhone,
-      address: area,
+      customerId: customerId,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      description: description,
+      imageUrl: imageUrl,
       aiSummary: aiSummary,
-      photoUrls: imageUrl != null && imageUrl.isNotEmpty ? [imageUrl] : const [],
-      status: BookingStatus.pending,
+      category: category,
+      area: area,
+      status: ServiceRequestStatus.pending,
     );
-    final data = booking.toMap();
-    data['createdAt'] = FieldValue.serverTimestamp();
-    await doc.set(data);
+    await doc.set(req.toMap());
     return doc.id;
   }
 
   Stream<List<ServiceRequest>> watchPending({String? area}) {
-    return _col.where('status', isEqualTo: 'pending').snapshots().map((snap) {
+    Query q = _col.where('status', isEqualTo: 'pending');
+    // Note: compound indexes may be needed for area filter in production.
+    return q.snapshots().map((snap) {
       return snap.docs
           .map(
             (d) =>
@@ -81,7 +77,7 @@ class ServiceRequestStore {
   }) async {
     await _col.doc(requestId).update({
       'technicianId': technicianId,
-      'status': BookingStatus.accepted.name,
+      'status': ServiceRequestStatus.assigned.toFirestore(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }

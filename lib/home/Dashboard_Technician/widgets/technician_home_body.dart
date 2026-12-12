@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/notification_store.dart';
+import '../../../main.dart' show changeLanguage;
 import '../../home.dart';
 import '../../notification_screen.dart';
 import '../technician_theme.dart';
@@ -37,16 +39,46 @@ class TechnicianHomeBody extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'مساء الخير يا $technicianName',
+                        S.t(
+                          'Good evening, $technicianName',
+                          'مساء الخير يا $technicianName',
+                        ),
                         style: techTextStyle(22, FontWeight.w800, kNavy),
                       ),
                       Text(
-                        'منطقة الخدمة: $technicianArea',
+                        S.t(
+                          'Service area: $technicianArea',
+                          'منطقة الخدمة: $technicianArea',
+                        ),
                         style: techTextStyle(13, FontWeight.w500, kGrey),
                       ),
                     ],
                   ),
                 ),
+                Semantics(
+                  button: true,
+                  label: S.t('Switch to Arabic', 'التبديل إلى الإنجليزية'),
+                  child: InkWell(
+                    onTap: () => changeLanguage(S.isAr ? 'en' : 'ar'),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: kBorder),
+                      ),
+                      child: Text(
+                        S.isAr ? 'EN' : 'AR',
+                        style: techTextStyle(12, FontWeight.w800, kNavy),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 InkWell(
                   onTap: () {
                     Navigator.pushAndRemoveUntil(
@@ -76,7 +108,7 @@ class TechnicianHomeBody extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          'وضع العميل',
+                          S.t('Client mode', 'وضع العميل'),
                           style: techTextStyle(
                             12,
                             FontWeight.w800,
@@ -106,9 +138,9 @@ class TechnicianHomeBody extends StatelessWidget {
                         onPressed: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const NotificationsScreen(
+                            builder: (_) => NotificationsScreen(
                               audience: NotificationAudience.technician,
-                              arabic: true,
+                              arabic: S.isAr,
                             ),
                           ),
                         ),
@@ -145,7 +177,7 @@ class TechnicianHomeBody extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'حالة الاستقبال',
+                          S.t('Availability', 'حالة الاستقبال'),
                           style: techTextStyle(
                             13,
                             FontWeight.w600,
@@ -155,7 +187,9 @@ class TechnicianHomeBody extends StatelessWidget {
                         Row(
                           children: [
                             Text(
-                              isOnline ? 'متصل الآن' : 'غير متصل',
+                              isOnline
+                                  ? S.t('Online now', 'متصل الآن')
+                                  : S.t('Offline', 'غير متصل'),
                               style: techTextStyle(
                                 24,
                                 FontWeight.w800,
@@ -173,8 +207,14 @@ class TechnicianHomeBody extends StatelessWidget {
                         ),
                         Text(
                           isOnline
-                              ? 'جاهز لاستقبال طلبات العملاء'
-                              : 'لن تصلك طلبات جديدة',
+                              ? S.t(
+                                  'Ready to receive customer requests',
+                                  'جاهز لاستقبال طلبات العملاء',
+                                )
+                              : S.t(
+                                  'You will not receive new requests',
+                                  'لن تصلك طلبات جديدة',
+                                ),
                           style: techTextStyle(
                             12,
                             FontWeight.w500,
@@ -197,7 +237,7 @@ class TechnicianHomeBody extends StatelessWidget {
             ),
 
             const SizedBox(height: 16),
-            const TechnicianStatsRow(),
+            TechnicianStatsRow(),
             const SizedBox(height: 20),
 
             // الطلبات الواردة
@@ -217,11 +257,14 @@ class TechnicianHomeBody extends StatelessWidget {
                     const Icon(Icons.access_time, color: kGrey, size: 30),
                     const SizedBox(height: 12),
                     Text(
-                      'أنت غير متصل حالياً',
+                      S.t('You are currently offline', 'أنت غير متصل حالياً'),
                       style: techTextStyle(18, FontWeight.w800, kNavy),
                     ),
                     Text(
-                      'قم بتفعيل زر الاتصال لاستقبال طلبات الصيانة.',
+                      S.t(
+                        'Turn on availability to receive service requests.',
+                        'قم بتفعيل زر الاتصال لاستقبال طلبات الصيانة.',
+                      ),
                       style: techTextStyle(13, FontWeight.w500, kGrey),
                     ),
                   ],
@@ -229,7 +272,7 @@ class TechnicianHomeBody extends StatelessWidget {
               ),
 
             const SizedBox(height: 20),
-            const CurrentJobCard(),
+            CurrentJobCard(),
           ],
         ),
       ),

@@ -9,65 +9,38 @@ class CurrentJobCard extends StatelessWidget {
   const CurrentJobCard({super.key});
 
   Future<void> _finishJob(BuildContext context, Booking job) async {
-    final ctrl = TextEditingController(text: (job.price ?? 250).toString());
-
     final price = await showDialog<int>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(
-            'إنهاء الشغل وتأكيد الحساب',
-            style: techTextStyle(18, FontWeight.w800, kNavy),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'تأكيد المبلغ النهائي المطلوب من العميل:',
-                style: techTextStyle(13, FontWeight.w500, kGrey),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                keyboardType: TextInputType.number,
-                style: techTextStyle(18, FontWeight.w800, kNavy),
-                decoration: InputDecoration(
-                  labelText: 'المبلغ الإجمالي (ج.م)',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            TextButton(
-              onPressed: () {
-                final p = int.tryParse(ctrl.text.trim());
-                if (p == null || p <= 0) return;
-                Navigator.pop(ctx, p);
-              },
-              child: const Text('تأكيد الإنجاز'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _CompleteJobDialog(initialPrice: job.price ?? 250),
     );
 
-    ctrl.dispose();
     if (price == null) return;
-    await BookingStore.instance.advance(job, price: price);
+    try {
+      await BookingStore.instance.advance(job, price: price);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            S.t(
+              'Could not confirm job completion: $e',
+              'تعذر تأكيد إتمام العمل: $e',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
 
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('تم إنهاء الشغل بنجاح وإرسال الفاتورة للعميل'),
+      SnackBar(
+        content: Text(
+          S.t(
+            'Job completed and invoice sent to the customer.',
+            'تم إنهاء الشغل بنجاح وإرسال الفاتورة للعميل',
+          ),
+        ),
       ),
     );
   }
@@ -108,11 +81,14 @@ class CurrentJobCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'مفيش شغل جاري',
+                        S.t('No active job', 'مفيش شغل جاري'),
                         style: techTextStyle(16, FontWeight.w800, kNavy),
                       ),
                       Text(
-                        'الشغل اللي بتقبله هيظهر هنا وتحدث حالته خطوة بخطوة.',
+                        S.t(
+                          'Jobs you accept will appear here with status updates.',
+                          'الشغل اللي بتقبله هيظهر هنا وتحدث حالته خطوة بخطوة.',
+                        ),
                         style: techTextStyle(12, FontWeight.w500, kGrey),
                       ),
                     ],
@@ -128,17 +104,28 @@ class CurrentJobCard extends StatelessWidget {
         String buttonText;
         switch (job.status) {
           case BookingStatus.accepted:
-            statusText =
-                'تم القبول · السعر المحدد: ${job.price ?? 250} ج.م · جاهز للتحرك';
-            buttonText = 'أنا في الطريق للعميل';
+            statusText = S.t(
+              'Accepted · Price: ${job.price ?? 250} ${S.egp} · Ready to go',
+              'تم القبول · السعر المحدد: ${job.price ?? 250} ${S.egp} · جاهز للتحرك',
+            );
+            buttonText = S.t('I’m on my way', 'أنا في الطريق للعميل');
             break;
           case BookingStatus.onTheWay:
-            statusText = 'أنت في الطريق للعميل حالياً';
-            buttonText = 'وصلت وبدأت الصيانة';
+            statusText = S.t(
+              'You are on your way to the customer',
+              'أنت في الطريق للعميل حالياً',
+            );
+            buttonText = S.t(
+              'Arrived and started the job',
+              'وصلت وبدأت الصيانة',
+            );
             break;
           default:
-            statusText = 'جاري العمل الآن';
-            buttonText = 'إنهاء الشغل واستلام الحساب';
+            statusText = S.t('Work in progress', 'جاري العمل الآن');
+            buttonText = S.t(
+              'Finish job and collect payment',
+              'إنهاء الشغل واستلام الحساب',
+            );
         }
 
         return Container(
@@ -252,6 +239,81 @@ class CurrentJobCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _CompleteJobDialog extends StatefulWidget {
+  const _CompleteJobDialog({required this.initialPrice});
+
+  final int initialPrice;
+
+  @override
+  State<_CompleteJobDialog> createState() => _CompleteJobDialogState();
+}
+
+class _CompleteJobDialogState extends State<_CompleteJobDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialPrice.toString(),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final price = int.tryParse(_controller.text.trim());
+    if (price == null || price <= 0) return;
+    Navigator.of(context).pop(price);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        S.t('Finish job and confirm payment', 'إنهاء الشغل وتأكيد الحساب'),
+        style: techTextStyle(18, FontWeight.w800, kNavy),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            S.t(
+              'Confirm the final amount to charge the customer:',
+              'تأكيد المبلغ النهائي المطلوب من العميل:',
+            ),
+            style: techTextStyle(13, FontWeight.w500, kGrey),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            keyboardType: TextInputType.number,
+            style: techTextStyle(18, FontWeight.w800, kNavy),
+            decoration: InputDecoration(
+              labelText: S.t(
+                'Total amount (${S.egp})',
+                'المبلغ الإجمالي (${S.egp})',
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(S.t('Cancel', 'إلغاء')),
+        ),
+        TextButton(
+          onPressed: _confirm,
+          child: Text(S.t('Confirm completion', 'تأكيد الإنجاز')),
+        ),
+      ],
     );
   }
 }

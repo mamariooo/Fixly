@@ -1,7 +1,10 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/database/firestore_paths.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/services/ai_guard_and_heuristics.dart';
 import '../core/theme/app_colors.dart';
 import '../main.dart';
 import 'ai_chat_screen.dart';
@@ -25,9 +28,14 @@ class ServicesScreen extends StatelessWidget {
   }
 }
 
-class ServicesTab extends StatelessWidget {
+class ServicesTab extends StatefulWidget {
   const ServicesTab({super.key});
 
+  @override
+  State<ServicesTab> createState() => _ServicesTabState();
+}
+
+class _ServicesTabState extends State<ServicesTab> {
   static const List<(IconData, String)> _services = [
     (Icons.bolt, 'Electrical'),
     (Icons.water_drop_outlined, 'Plumbing'),
@@ -39,20 +47,90 @@ class ServicesTab extends StatelessWidget {
     (Icons.more_horiz, 'Other'),
   ];
 
-  void _openChat(BuildContext context, {String? serviceName}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AiChatScreen(
-          initialMessage: serviceName == null
-              ? null
-              : S.t(
-                  'I need help with $serviceName.',
-                  'أحتاج مساعدة في خدمة ${S.categoryLabel(serviceName)}.',
+  final Set<String> _checkingServices = {};
+
+  Future<void> _openChat(BuildContext context, {String? serviceName}) async {
+    if (serviceName != null && !_checkingServices.add(serviceName)) return;
+    if (serviceName != null && mounted) setState(() {});
+
+    try {
+      if (serviceName != null) {
+        final snapshot = await FirebaseFirestore.instance
+            .collection(FirestorePaths.technicianProfiles)
+            .get();
+        final requestedCategory = AiGuardAndHeuristics.normalizeCategory(
+          serviceName,
+        );
+        final hasAvailableTechnician = snapshot.docs.any((doc) {
+          final data = doc.data();
+          final status = data['status'] as String?;
+          final isApproved =
+              status == null || status == 'active' || status == 'approved';
+          final isAvailable = data['isAvailable'] as bool? ?? true;
+          final specialty = data['specialty'] as String? ?? '';
+          return isApproved &&
+              isAvailable &&
+              specialty.trim().isNotEmpty &&
+              AiGuardAndHeuristics.normalizeCategory(specialty) ==
+                  requestedCategory;
+        });
+
+        if (!context.mounted) return;
+        if (!hasAvailableTechnician) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  S.t(
+                    'No technicians are currently available for ${S.categoryLabel(serviceName)}.',
+                    'لا يوجد فنيون متاحون حالياً لخدمة ${S.categoryLabel(serviceName)}.',
+                  ),
                 ),
+              ),
+            );
+          return;
+        }
+      }
+
+      if (!context.mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AiChatScreen(
+            initialMessage: serviceName == null
+                ? null
+                : S.t(
+                    'I need help with $serviceName.',
+                    'أحتاج مساعدة في خدمة ${S.categoryLabel(serviceName)}.',
+                  ),
+            forcedSpecialties: serviceName == null
+                ? null
+                : <String>[serviceName],
+          ),
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      debugPrint('Failed to check technician availability: $error');
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              S.t(
+                'Could not check technician availability. Please try again.',
+                'تعذر التحقق من توفر الفنيين. يرجى المحاولة مرة أخرى.',
+              ),
+            ),
+          ),
+        );
+    } finally {
+      if (serviceName != null) {
+        _checkingServices.remove(serviceName);
+        if (mounted) setState(() {});
+      }
+    }
   }
 
   @override
@@ -93,8 +171,11 @@ class ServicesTab extends StatelessWidget {
                 ),
                 itemBuilder: (context, i) {
                   final item = _services[i];
+                  final isChecking = _checkingServices.contains(item.$2);
                   return InkWell(
-                    onTap: () => _openChat(context, serviceName: item.$2),
+                    onTap: isChecking
+                        ? null
+                        : () => _openChat(context, serviceName: item.$2),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       decoration: BoxDecoration(
@@ -107,14 +188,40 @@ class ServicesTab extends StatelessWidget {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Container(
+                          SizedBox(
                             width: 56,
                             height: 56,
-                            decoration: BoxDecoration(
-                              color: _iconBg,
-                              borderRadius: BorderRadius.circular(16),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: _iconBg,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Icon(item.$1, color: kBlue, size: 24),
+                                ),
+                                if (isChecking)
+                                  Container(
+                                    width: 56,
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(17),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            child: Icon(item.$1, color: kBlue, size: 24),
                           ),
                           const SizedBox(height: 10),
                           Padding(

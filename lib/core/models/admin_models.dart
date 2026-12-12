@@ -1,14 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../config/platform_config.dart';
-
 enum AdminAppFilterStatus { pending, approved, rejected }
 
 class AdminTechApplication {
   final String docId;
   final String name;
   final String phone;
-  final String email;
   final String skill;
   final String years;
   final String area;
@@ -22,15 +19,14 @@ class AdminTechApplication {
     required this.docId,
     required this.name,
     required this.phone,
-    required this.email,
     required this.skill,
     required this.years,
     required this.area,
     required this.idPhoto,
+    required this.status,
     this.idDocumentPath,
     this.bio = '',
     this.hourlyRate = 180,
-    required this.status,
   });
 
   factory AdminTechApplication.fromDoc(QueryDocumentSnapshot doc) {
@@ -52,7 +48,6 @@ class AdminTechApplication {
       docId: doc.id,
       name: (data['fullName'] ?? data['name'] ?? 'Technician').toString(),
       phone: (data['phone'] ?? '').toString(),
-      email: (data['email'] ?? '').toString(),
       skill: (data['skill'] ?? data['specialty'] ?? 'General').toString(),
       years: (data['years'] ?? 0).toString(),
       area: (data['area'] ?? '').toString(),
@@ -104,52 +99,39 @@ class AdminDashboardMetrics {
     }).length;
 
     final totalTechnicians = techDocs.isNotEmpty
-        ? techDocs.where((d) {
-            final data = d.data() as Map<String, dynamic>? ?? {};
-            final s = data['status']?.toString().toLowerCase();
-            return s == 'active' ||
-                s == 'approved' ||
-                (s == null && data['isDemoSeed'] == true);
-          }).length
+        ? techDocs.length
         : usersDocs.where((d) {
             final data = d.data() as Map<String, dynamic>? ?? {};
-            return ((data['isTechnician'] as bool?) ?? false) &&
-                data['accountStatus']?.toString() == 'active';
+            return (data['isTechnician'] as bool?) ??
+                (data['role']?.toString() == 'technician');
           }).length;
 
     int activeJobs = 0;
     int completedJobs = 0;
     double totalRevenue = 0;
-    double totalCommission = 0;
+    double totalPlatformCommission = 0;
     final Map<String, int> serviceCounts = {};
     final Map<String, int> areaCounts = {};
 
     for (final doc in reqDocs) {
       final data = doc.data() as Map<String, dynamic>? ?? {};
       final status = (data['status'] ?? '').toString().toLowerCase();
-      final isDone = status == 'completed' || status == 'done';
-      if (isDone) {
+      if (status == 'completed' || status == 'done') {
         completedJobs++;
       } else if (status != 'cancelled' && status != 'rejected') {
         activeJobs++;
       }
 
-      if (isDone) {
-        final price =
-            (data['price'] as num?)?.toDouble() ??
-            (data['proposedPrice'] as num?)?.toDouble() ??
-            (data['totalAmount'] as num?)?.toDouble() ??
-            0;
-        totalRevenue += price;
-
-        final storedComm = (data['commissionAmount'] as num?)?.toDouble();
-        if (storedComm != null) {
-          totalCommission += storedComm;
-        } else if (price > 0) {
-          totalCommission += PlatformConfig.calculateCommission(
-            price.round(),
-          ).commissionAmount;
-        }
+      final price =
+          (data['price'] as num?)?.toDouble() ??
+          (data['proposedPrice'] as num?)?.toDouble() ??
+          (data['totalAmount'] as num?)?.toDouble() ??
+          0;
+      totalRevenue += price;
+      if (status == 'completed' || status == 'done') {
+        final storedCommission = (data['commissionAmount'] as num?)?.toDouble();
+        totalPlatformCommission +=
+            storedCommission ?? (price.round() * 5 / 100).roundToDouble();
       }
 
       final service =
@@ -157,8 +139,7 @@ class AdminDashboardMetrics {
               .toString();
       serviceCounts[service] = (serviceCounts[service] ?? 0) + 1;
 
-      final area = (data['area'] ?? data['address'] ?? data['location'] ?? '')
-          .toString();
+      final area = (data['area'] ?? data['location'] ?? '').toString();
       if (area.isNotEmpty) {
         areaCounts[area] = (areaCounts[area] ?? 0) + 1;
       }
@@ -167,10 +148,9 @@ class AdminDashboardMetrics {
     double ratingSum = 0;
     int ratingCount = 0;
     for (final doc in techDocs) {
-      final data = dData(doc);
+      final data = doc.data() as Map<String, dynamic>? ?? {};
       final r = (data['rating'] as num?)?.toDouble();
-      final cnt = (data['ratingCount'] as num?)?.toInt() ?? 0;
-      if (r != null && r > 0 && cnt > 0) {
+      if (r != null && r > 0) {
         ratingSum += r;
         ratingCount++;
       }
@@ -189,7 +169,7 @@ class AdminDashboardMetrics {
       activeJobs: activeJobs,
       completedJobs: completedJobs,
       totalRevenue: totalRevenue,
-      totalPlatformCommission: totalCommission,
+      totalPlatformCommission: totalPlatformCommission,
       avgRating: avgRating,
       satisfactionPct: satisfactionPct,
       ratedTechniciansCount: ratingCount,
@@ -197,7 +177,4 @@ class AdminDashboardMetrics {
       areaCounts: areaCounts,
     );
   }
-
-  static Map<String, dynamic> dData(QueryDocumentSnapshot doc) =>
-      doc.data() as Map<String, dynamic>? ?? {};
 }

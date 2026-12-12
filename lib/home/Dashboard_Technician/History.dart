@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/l10n/app_strings.dart';
 import '../../core/services/booking_store.dart';
 import '../../core/theme/app_colors.dart';
 
 TextStyle _text(double size, FontWeight weight, Color color) {
-  return GoogleFonts.cairo(fontSize: size, fontWeight: weight, color: color);
+  final font = S.isAr ? GoogleFonts.cairo : GoogleFonts.manrope;
+  return font(fontSize: size, fontWeight: weight, color: color);
 }
 
 class JobsTab extends StatelessWidget {
@@ -39,7 +41,7 @@ class JobsTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: _text(19, FontWeight.w800, kNavy)),
+                Text(title, style: _text(17, FontWeight.w800, kNavy)),
                 Text(subtitle, style: _text(14, FontWeight.w500, kGrey)),
               ],
             ),
@@ -50,7 +52,7 @@ class JobsTab extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('$price ج.م', style: _text(17, FontWeight.w800, kNavy)),
+              Text('$price ${S.egp}', style: _text(15, FontWeight.w800, kNavy)),
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -62,7 +64,7 @@ class JobsTab extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'مكتملة',
+                  S.t('Completed', 'مكتملة'),
                   style: _text(13, FontWeight.w800, const Color(0xFF14733A)),
                 ),
               ),
@@ -73,7 +75,7 @@ class JobsTab extends StatelessWidget {
     );
   }
 
-  static const List<String> _months = [
+  static const List<String> _monthsAr = [
     'يناير',
     'فبراير',
     'مارس',
@@ -88,12 +90,28 @@ class JobsTab extends StatelessWidget {
     'ديسمبر',
   ];
 
-  String _date(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+  static const List<String> _monthsEn = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  String _date(DateTime d) =>
+      '${d.day} ${(S.isAr ? _monthsAr : _monthsEn)[d.month - 1]}';
 
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.isAr ? TextDirection.rtl : TextDirection.ltr,
       child: SafeArea(
         child: ListenableBuilder(
           listenable: BookingStore.instance,
@@ -103,18 +121,21 @@ class JobsTab extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                Text('سجل الشغل', style: _text(30, FontWeight.w800, kNavy)),
+                Text(
+                  S.t('Job history', 'سجل الشغل'),
+                  style: _text(24, FontWeight.w800, kNavy),
+                ),
                 const SizedBox(height: 16),
                 if (jobs.isEmpty)
                   Text(
-                    'مفيش شغل مكتمل لسه.',
+                    S.t('No completed jobs yet.', 'مفيش شغل مكتمل لسه.'),
                     style: _text(15, FontWeight.w500, kGrey),
                   )
                 else
                   for (final b in jobs)
                     jobCard(
                       b.issue,
-                      '${b.service} · ${_date(b.createdAt)}',
+                      '${S.categoryLabel(b.service)} · ${_date(b.createdAt)}',
                       '${b.price ?? 0}',
                     ),
               ],

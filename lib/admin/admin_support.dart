@@ -45,191 +45,14 @@ class _AdminSupportPageState extends State<AdminSupportPage> {
   }
 
   void _openTicketModal(SupportTicket ticket) {
-    final replyCtrl = TextEditingController();
-    bool sending = false;
-
     showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      ticket.userName,
-                      style: aText(17, weight: FontWeight.w800),
-                    ),
-                    Text(
-                      '${ticket.subject} (${ticket.userId})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: aText(12, weight: FontWeight.w500, color: A.grey),
-                    ),
-                  ],
-                ),
-              ),
-              AdminBadge(_statusLabel(ticket.status), tone: _tone(ticket.status)),
-            ],
-          ),
-          content: SizedBox(
-            width: 520,
-            height: 420,
-            child: Column(
-              children: [
-                Expanded(
-                  child: StreamBuilder<List<TicketMessage>>(
-                    stream: SupportService.instance.watchMessages(ticket.id),
-                    builder: (context, snap) {
-                      final msgs = snap.data ?? const [];
-                      if (snap.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      return ListView.separated(
-                        itemCount: msgs.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (_, i) {
-                          final m = msgs[i];
-                          final isAdmin = m.senderRole == 'admin';
-                          return Align(
-                            alignment: isAdmin
-                                ? AlignmentDirectional.centerEnd
-                                : AlignmentDirectional.centerStart,
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: isAdmin ? A.navy : A.bg,
-                                borderRadius: BorderRadius.circular(12),
-                                border: isAdmin
-                                    ? null
-                                    : Border.all(color: A.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isAdmin
-                                        ? tr('Admin', 'المشرف')
-                                        : (m.senderRole == 'bot'
-                                              ? tr('Bot', 'المساعد')
-                                              : ticket.userName),
-                                    style: aText(
-                                      11,
-                                      weight: FontWeight.w800,
-                                      color: isAdmin ? A.cyan : A.blue,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    m.text,
-                                    style: aText(
-                                      13,
-                                      weight: FontWeight.w500,
-                                      color: isAdmin ? Colors.white : A.navy,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: replyCtrl,
-                        maxLines: 2,
-                        decoration: InputDecoration(
-                          hintText: tr(
-                            'Write admin reply...',
-                            'اكتب رد المشرف...',
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: sending
-                          ? null
-                          : () async {
-                              final txt = replyCtrl.text.trim();
-                              if (txt.isEmpty) return;
-                              setLocal(() => sending = true);
-                              try {
-                                await SupportService.instance.replyAsAdmin(
-                                  ticketId: ticket.id,
-                                  targetUserId: ticket.userId,
-                                  text: txt,
-                                );
-                                replyCtrl.clear();
-                              } catch (e) {
-                                if (ctx.mounted) {
-                                  showAdminToast(ctx, 'Error: $e');
-                                }
-                              } finally {
-                                if (ctx.mounted) {
-                                  setLocal(() => sending = false);
-                                }
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: A.navy,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(84, 48),
-                      ),
-                      child: Text(tr('Reply', 'إرسال')),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            if (ticket.status != 'closed')
-              TextButton(
-                onPressed: () async {
-                  try {
-                    await SupportService.instance.updateStatus(
-                      ticket.id,
-                      'closed',
-                    );
-                  } catch (e) {
-                    if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            tr(
-                              'Failed to close ticket: $e',
-                              'تعذر إغلاق التذكرة: $e',
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: Text(tr('Mark Closed', 'إغلاق التذكرة')),
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Close', 'إغلاق')),
-            ),
-          ],
-        ),
+      builder: (_) => _SupportTicketDialog(
+        ticket: ticket,
+        statusLabel: _statusLabel,
+        tone: _tone,
       ),
-    ).then((_) => replyCtrl.dispose());
+    );
   }
 
   Widget _chip(String key, String label) {
@@ -383,6 +206,225 @@ class _AdminSupportPageState extends State<AdminSupportPage> {
           ),
         );
       },
+    );
+  }
+}
+
+class _SupportTicketDialog extends StatefulWidget {
+  const _SupportTicketDialog({
+    required this.ticket,
+    required this.statusLabel,
+    required this.tone,
+  });
+
+  final SupportTicket ticket;
+  final String Function(String) statusLabel;
+  final BadgeTone Function(String) tone;
+
+  @override
+  State<_SupportTicketDialog> createState() => _SupportTicketDialogState();
+}
+
+class _SupportTicketDialogState extends State<_SupportTicketDialog> {
+  final TextEditingController _replyCtrl = TextEditingController();
+  bool _sending = false;
+  bool _closing = false;
+
+  @override
+  void dispose() {
+    _replyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendReply() async {
+    final text = _replyCtrl.text.trim();
+    if (text.isEmpty || _sending || _closing) return;
+
+    setState(() => _sending = true);
+    try {
+      await SupportService.instance.replyAsAdmin(
+        ticketId: widget.ticket.id,
+        targetUserId: widget.ticket.userId,
+        text: text,
+      );
+      if (mounted) _replyCtrl.clear();
+    } catch (e) {
+      if (mounted) showAdminToast(context, 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _markClosed() async {
+    if (_closing || _sending) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    setState(() => _closing = true);
+
+    try {
+      await SupportService.instance.updateStatus(widget.ticket.id, 'closed');
+      if (mounted) navigator.pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _closing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Failed to close ticket: $e', 'تعذر إغلاق التذكرة: $e'),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ticket = widget.ticket;
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ticket.userName,
+                  style: aText(17, weight: FontWeight.w800),
+                ),
+                Text(
+                  '${ticket.subject} (${ticket.userId})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: aText(12, weight: FontWeight.w500, color: A.grey),
+                ),
+              ],
+            ),
+          ),
+          AdminBadge(
+            widget.statusLabel(ticket.status),
+            tone: widget.tone(ticket.status),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 520,
+        height: 420,
+        child: Column(
+          children: [
+            Expanded(
+              child: StreamBuilder<List<TicketMessage>>(
+                stream: SupportService.instance.watchMessages(ticket.id),
+                builder: (context, snap) {
+                  final messages = snap.data ?? const [];
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snap.hasError) {
+                    return Center(
+                      child: Text(
+                        tr(
+                          'Failed to load messages: ${snap.error}',
+                          'تعذر تحميل الرسائل: ${snap.error}',
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    itemCount: messages.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final message = messages[i];
+                      final isAdmin = message.senderRole == 'admin';
+                      return Align(
+                        alignment: isAdmin
+                            ? AlignmentDirectional.centerEnd
+                            : AlignmentDirectional.centerStart,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isAdmin ? A.navy : A.bg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: isAdmin
+                                ? null
+                                : Border.all(color: A.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAdmin
+                                    ? tr('Admin', 'المشرف')
+                                    : (message.senderRole == 'bot'
+                                          ? tr('Bot', 'المساعد')
+                                          : ticket.userName),
+                                style: aText(
+                                  11,
+                                  weight: FontWeight.w800,
+                                  color: isAdmin ? A.cyan : A.blue,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                message.text,
+                                style: aText(
+                                  13,
+                                  weight: FontWeight.w500,
+                                  color: isAdmin ? Colors.white : A.navy,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _replyCtrl,
+                    maxLines: 2,
+                    enabled: !_sending && !_closing,
+                    decoration: InputDecoration(
+                      hintText: tr('Write admin reply...', 'اكتب رد المشرف...'),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _sending || _closing ? null : _sendReply,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: A.navy,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(84, 48),
+                  ),
+                  child: Text(tr('Reply', 'إرسال')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (ticket.status != 'closed')
+          TextButton(
+            onPressed: _closing || _sending ? null : _markClosed,
+            child: Text(tr('Mark Closed', 'إغلاق التذكرة')),
+          ),
+        TextButton(
+          onPressed: _closing
+              ? null
+              : () => Navigator.of(context, rootNavigator: true).pop(),
+          child: Text(tr('Close', 'إغلاق')),
+        ),
+      ],
     );
   }
 }

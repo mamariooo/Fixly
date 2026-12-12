@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import '../core/services/ai_models.dart';
+import 'package:fixly/core/models/ai_models.dart';
 
 import '../core/models/technician_model.dart';
 

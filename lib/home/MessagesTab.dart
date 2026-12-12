@@ -115,10 +115,7 @@ class MessagesTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                S.messages,
-                style: _font(32, weight: FontWeight.w800),
-              ),
+              Text(S.messages, style: _font(32, weight: FontWeight.w800)),
               const SizedBox(height: 18),
               Container(
                 decoration: BoxDecoration(
@@ -196,8 +193,9 @@ class MessagesTab extends StatelessWidget {
                         stream: SupportService.instance.watchUserTickets(uid),
                         builder: (context, snap) {
                           final tickets = snap.data ?? const [];
-                          final latest =
-                              tickets.isNotEmpty ? tickets.first : null;
+                          final latest = tickets.isNotEmpty
+                              ? tickets.first
+                              : null;
                           return _chatTile(
                             leading: _circleAvatar(
                               child: const Icon(
@@ -210,7 +208,8 @@ class MessagesTab extends StatelessWidget {
                             subtitle: latest != null
                                 ? latest.lastMessage
                                 : S.k('support_sub'),
-                            trailing: latest != null &&
+                            trailing:
+                                latest != null &&
                                     latest.status == 'admin_replied'
                                 ? Container(
                                     padding: const EdgeInsets.symmetric(
@@ -305,9 +304,7 @@ class MessagesTab extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: kBorder.withValues(alpha: 0.7),
-                      ),
+                      border: Border.all(color: kBorder.withValues(alpha: 0.7)),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Column(

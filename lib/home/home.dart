@@ -205,6 +205,13 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appLocale,
+      builder: (context, _) => _buildHomeContent(context),
+    );
+  }
+
+  Widget _buildHomeContent(BuildContext context) {
     final displayName = _userName.isNotEmpty
         ? _userName
         : S.t('Client', 'عميلنا العزيز');
@@ -219,7 +226,7 @@ class _HomeTabState extends State<HomeTab> {
         children: [
           _Header(userName: displayName, location: displayLoc),
           const SizedBox(height: 24),
-          const _AiCard(),
+          _AiCard(),
           const SizedBox(height: 28),
           _SectionTitle(
             title: S.k('popular_services'),
@@ -232,7 +239,7 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
           const SizedBox(height: 14),
-          const _PopularServices(),
+          _PopularServices(),
           const SizedBox(height: 28),
           _SectionTitle(
             title: S.k('recent_services'),
@@ -496,7 +503,11 @@ class _AiCardState extends State<_AiCard> {
               const SizedBox(width: 10),
               Text(
                 label,
-                style: _homeFont(16, weight: FontWeight.w700, color: Colors.white),
+                style: _homeFont(
+                  16,
+                  weight: FontWeight.w700,
+                  color: Colors.white,
+                ),
               ),
             ],
           ),
@@ -616,11 +627,21 @@ class _SectionTitle extends StatelessWidget {
         ),
         if (action != null) ...[
           const SizedBox(width: 12),
-          GestureDetector(
-            onTap: onTap,
-            child: Text(
-              action!,
-              style: _homeFont(16, weight: FontWeight.w700, color: kBlue),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                child: Text(
+                  action!,
+                  style: _homeFont(16, weight: FontWeight.w700, color: kBlue),
+                ),
+              ),
             ),
           ),
         ],
@@ -673,8 +694,7 @@ class _PopularServices extends StatelessWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) =>
-                      NearbyTechniciansScreen(initialCategory: cat),
+                  builder: (_) => NearbyTechniciansScreen(initialCategory: cat),
                 ),
               );
             },
@@ -824,8 +844,7 @@ class _TechnicianCard extends StatelessWidget {
             CircleAvatar(
               radius: 32,
               backgroundColor: kIconBg,
-              backgroundImage:
-                  photoUrl != null && photoUrl!.startsWith('http')
+              backgroundImage: photoUrl != null && photoUrl!.startsWith('http')
                   ? NetworkImage(photoUrl!)
                   : null,
               child: photoUrl == null || !photoUrl!.startsWith('http')

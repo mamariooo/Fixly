@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:fixly/core/services/ai_models.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/l10n/app_strings.dart';
+import '../../core/models/ai_models.dart';
 import '../../core/models/technician_model.dart';
 
 import '../../core/theme/app_colors.dart';

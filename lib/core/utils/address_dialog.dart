@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../l10n/app_strings.dart';
+/// بيسأل المستخدم عن العنوان. الـ TextEditingController مملوك للـ State
+/// بتاع الحوار نفسه وبيتعمله dispose بعد ما الحوار يتقفل بالكامل،
+/// فمفيش crash عند "إلغاء" أو "متابعة".
 
-Future<String?> askAddress(BuildContext context, {String? title}) {
+Future<String?> askAddress(
+  BuildContext context, {
+  String title = 'أين موقع المشكلة؟',
+}) {
   return showDialog<String>(
     context: context,
-    builder: (_) => _AddressDialog(
-      title: title ?? S.t('Where is the problem located?', 'أين موقع المشكلة؟'),
-    ),
+    builder: (_) => _AddressDialog(title: title),
   );
 }
 
@@ -32,12 +35,7 @@ class _AddressDialogState extends State<_AddressDialog> {
   void _submit() {
     final t = _ctrl.text.trim();
     if (t.length < 5) {
-      setState(
-        () => _error = S.t(
-          'Please enter a complete, clear address',
-          'يرجى كتابة عنوان واضح وكامل',
-        ),
-      );
+      setState(() => _error = 'يرجى كتابة عنوان واضح وكامل');
       return;
     }
     Navigator.of(context).pop(t);
@@ -52,24 +50,23 @@ class _AddressDialogState extends State<_AddressDialog> {
         maxLines: 2,
         autofocus: true,
         decoration: InputDecoration(
-          hintText: S.t(
-            'Street, building number, floor, and area',
-            'الشارع، رقم العمارة، الطابق، والمنطقة',
-          ),
+          hintText: 'الشارع، رقم العمارة، الطابق، والمنطقة',
           errorText: _error,
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(S.k('cancel')),
+          child: const Text('إلغاء'),
         ),
-        TextButton(onPressed: _submit, child: Text(S.k('continue_text'))),
+        TextButton(onPressed: _submit, child: const Text('متابعة')),
       ],
     );
   }
 }
 
+/// للحوارات التانية اللي لسه بتستخدم controller خارجي:
+/// بيأجل الـ dispose لحد ما أنيميشن قفل الحوار يخلص.
 void disposeLater(List<ChangeNotifier> items) {
   Future.delayed(const Duration(milliseconds: 600), () {
     for (final i in items) {

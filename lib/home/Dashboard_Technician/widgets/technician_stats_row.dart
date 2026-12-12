@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/booking_store.dart';
 import '../technician_theme.dart';
 
@@ -20,11 +21,14 @@ class TechnicianStatsRow extends StatelessWidget {
 
         return Row(
           children: [
-            buildTechStatCard('شغل مكتمل', '${done.length}'),
+            buildTechStatCard(
+              S.t('Completed jobs', 'شغل مكتمل'),
+              '${done.length}',
+            ),
             const SizedBox(width: 8),
-            buildTechStatCard('الأرباح', '$earnings ج.م'),
+            buildTechStatCard(S.t('Earnings', 'الأرباح'), '$earnings ${S.egp}'),
             const SizedBox(width: 8),
-            buildTechStatCard('التقييم', avg),
+            buildTechStatCard(S.t('Rating', 'التقييم'), avg),
           ],
         );
       },

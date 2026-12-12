@@ -3,14 +3,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../Login/Login.dart';
-import '../core/l10n/app_strings.dart';
 import '../core/theme/app_colors.dart';
-import '../main.dart';
 import 'onboarding_data.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, this.onGoogleSignIn});
 
+  /// Callback اختياري لربط Google Sign-In من الخارج
   final Future<void> Function()? onGoogleSignIn;
 
   @override
@@ -61,17 +60,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (widget.onGoogleSignIn != null) {
         await widget.onGoogleSignIn!();
       } else {
-        await _goToLogin();
+        // fallback افتراضي يفتح صفحة الدخول لو مفيش callback ممرر
+        _goToLogin();
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            S.t('Google sign-in failed: $e', 'فشل تسجيل الدخول بجوجل: $e'),
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Google sign-in failed: $e')));
     } finally {
       if (mounted) setState(() => _googleLoading = false);
     }
@@ -104,52 +100,47 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Locale>(
-      valueListenable: appLocale,
-      builder: (context, _, _) {
-        return Scaffold(
-          backgroundColor: C.bg,
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: Column(
-                children: [
-                  _TopBar(
-                    current: _index,
-                    total: onboardingPages.length,
-                    showSkip: !_isLast,
-                    onSkip: _goToLogin,
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: PageView.builder(
-                      controller: _ctrl,
-                      itemCount: onboardingPages.length,
-                      onPageChanged: (v) => setState(() => _index = v),
-                      itemBuilder: (_, k) =>
-                          _OnboardingPage(data: onboardingPages[k]),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _Dots(
-                    count: onboardingPages.length,
-                    current: _index,
-                    onSelect: _jumpTo,
-                  ),
-                  const SizedBox(height: 16),
-                  _PrimaryButton(
-                    label: _isLast ? S.k('get_started') : S.k('next'),
-                    icon: _isLast ? Icons.arrow_forward_rounded : null,
-                    onTap: _next,
-                  ),
-                  const SizedBox(height: 10),
-                  _GoogleButton(loading: _googleLoading, onTap: _handleGoogle),
-                ],
+    return Scaffold(
+      backgroundColor: C.bg,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            children: [
+              _TopBar(
+                current: _index,
+                total: onboardingPages.length,
+                showSkip: !_isLast,
+                onSkip: _goToLogin,
               ),
-            ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: PageView.builder(
+                  controller: _ctrl,
+                  itemCount: onboardingPages.length,
+                  onPageChanged: (v) => setState(() => _index = v),
+                  itemBuilder: (_, k) =>
+                      _OnboardingPage(data: onboardingPages[k]),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _Dots(
+                count: onboardingPages.length,
+                current: _index,
+                onSelect: _jumpTo,
+              ),
+              const SizedBox(height: 16),
+              _PrimaryButton(
+                label: _isLast ? 'Get Started' : 'Next',
+                icon: _isLast ? Icons.arrow_forward_rounded : null,
+                onTap: _next,
+              ),
+              const SizedBox(height: 10),
+              _GoogleButton(loading: _googleLoading, onTap: _handleGoogle),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -192,11 +183,10 @@ class _GoogleButton extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    S.k('continue_google'),
+                    'Continue with Google',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.getFont(
-                      S.isAr ? 'Cairo' : 'Manrope',
+                    style: GoogleFonts.manrope(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
                       color: C.navy,
@@ -255,9 +245,8 @@ class _TopBar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
               child: Text(
-                S.k('skip'),
-                style: GoogleFonts.getFont(
-                  S.isAr ? 'Cairo' : 'Manrope',
+                'Skip',
+                style: GoogleFonts.manrope(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
                 ),
@@ -276,7 +265,6 @@ class _OnboardingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final font = S.isAr ? 'Cairo' : 'Manrope';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -286,8 +274,7 @@ class _OnboardingPage extends StatelessWidget {
           data.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.getFont(
-            font,
+          style: GoogleFonts.manrope(
             fontSize: 24,
             height: 1.2,
             fontWeight: FontWeight.w800,
@@ -299,7 +286,7 @@ class _OnboardingPage extends StatelessWidget {
           data.body,
           maxLines: 4,
           overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.getFont(font, fontSize: 14, height: 1.5, color: C.grey),
+          style: GoogleFonts.manrope(fontSize: 14, height: 1.5, color: C.grey),
         ),
         const SizedBox(height: 8),
       ],
@@ -377,8 +364,7 @@ class _PrimaryButton extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.getFont(
-                  S.isAr ? 'Cairo' : 'Manrope',
+                style: GoogleFonts.manrope(
                   fontWeight: FontWeight.w700,
                   fontSize: 15,
                 ),

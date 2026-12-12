@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/database/firestore_paths.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/models/booking.dart';
 import '../../core/services/booking_store.dart';
 
@@ -17,7 +18,8 @@ class TechnicianEarningsScreen extends StatelessWidget {
   const TechnicianEarningsScreen({super.key});
 
   TextStyle text(double size, FontWeight weight, Color color) {
-    return GoogleFonts.cairo(fontSize: size, fontWeight: weight, color: color);
+    final font = S.isAr ? GoogleFonts.cairo : GoogleFonts.manrope;
+    return font(fontSize: size, fontWeight: weight, color: color);
   }
 
   int _totalFromBookings(List<Booking> jobs) {
@@ -51,14 +53,14 @@ class TechnicianEarningsScreen extends StatelessWidget {
               children: [
                 Text(b.issue, style: text(15, FontWeight.w800, kEarningsNavy)),
                 Text(
-                  'طلب مكتمل',
+                  S.t('Completed job', 'طلب مكتمل'),
                   style: text(12, FontWeight.w500, kEarningsGrey),
                 ),
               ],
             ),
           ),
           Text(
-            '+${b.price ?? 0} ج.م',
+            '+${b.price ?? 0} ${S.egp}',
             style: text(15, FontWeight.w800, kEarningsGreen),
           ),
         ],
@@ -79,7 +81,7 @@ class TechnicianEarningsScreen extends StatelessWidget {
           border: Border.all(color: kEarningsBorder),
         ),
         child: Text(
-          'مفيش معاملات لسه.',
+          S.t('No transactions yet.', 'مفيش معاملات لسه.'),
           style: text(14, FontWeight.w500, kEarningsGrey),
         ),
       );
@@ -133,14 +135,14 @@ class TechnicianEarningsScreen extends StatelessWidget {
               .snapshots();
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: kEarningsBg,
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
           title: Text(
-            'الأرباح',
+            S.t('Earnings', 'الأرباح'),
             style: text(22, FontWeight.w800, kEarningsNavy),
           ),
         ),
@@ -171,17 +173,19 @@ class TechnicianEarningsScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'إدارة أرباحك',
-                          style: text(25, FontWeight.w800, kEarningsNavy),
+                          S.t('Manage your earnings', 'إدارة أرباحك'),
+                          style: text(22, FontWeight.w800, kEarningsNavy),
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          'تابع دخلك وطلبات السحب الخاصة بك',
+                          S.t(
+                            'Track your income and payout requests',
+                            'تابع دخلك وطلبات السحب الخاصة بك',
+                          ),
                           style: text(14, FontWeight.w500, kEarningsGrey),
                         ),
                         const SizedBox(height: 22),
 
-                        // إجمالي الأرباح
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(24),
@@ -201,7 +205,7 @@ class TechnicianEarningsScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 10),
                                   Text(
-                                    'إجمالي أرباحك',
+                                    S.t('Total earnings', 'إجمالي أرباحك'),
                                     style: text(
                                       16,
                                       FontWeight.w600,
@@ -212,8 +216,8 @@ class TechnicianEarningsScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 18),
                               Text(
-                                '$totalEarnings ج.م',
-                                style: text(36, FontWeight.w800, Colors.white),
+                                '$totalEarnings ${S.egp}',
+                                style: text(30, FontWeight.w800, Colors.white),
                               ),
                               const SizedBox(height: 8),
                               Container(
@@ -226,7 +230,7 @@ class TechnicianEarningsScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: Text(
-                                  'أرباحك المسجلة',
+                                  S.t('Recorded earnings', 'أرباحك المسجلة'),
                                   style: text(
                                     12,
                                     FontWeight.w600,
@@ -240,19 +244,18 @@ class TechnicianEarningsScreen extends StatelessWidget {
 
                         const SizedBox(height: 18),
 
-                        // الإحصائيات
                         Row(
                           children: [
                             summaryCard(
                               icon: Icons.check_circle_outline,
-                              title: 'طلبات مكتملة',
+                              title: S.t('Completed jobs', 'طلبات مكتملة'),
                               value: '${completed.length}',
                             ),
                             const SizedBox(width: 12),
                             summaryCard(
                               icon: Icons.pending_actions_outlined,
-                              title: 'قيد التحويل',
-                              value: '$pendingPayout ج.م',
+                              title: S.t('Pending payout', 'قيد التحويل'),
+                              value: '$pendingPayout ${S.egp}',
                             ),
                           ],
                         ),
@@ -263,8 +266,8 @@ class TechnicianEarningsScreen extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'آخر المعاملات',
-                              style: text(21, FontWeight.w800, kEarningsNavy),
+                              S.t('Recent transactions', 'آخر المعاملات'),
+                              style: text(20, FontWeight.w800, kEarningsNavy),
                             ),
                           ],
                         ),
@@ -275,7 +278,6 @@ class TechnicianEarningsScreen extends StatelessWidget {
 
                         const SizedBox(height: 24),
 
-                        // زر سحب الأرباح
                         SizedBox(
                           width: double.infinity,
                           height: 55,
@@ -293,17 +295,20 @@ class TechnicianEarningsScreen extends StatelessWidget {
                               }
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text(
-                                    'تم تسجيل طلب سحب الأرباح للمراجعة',
+                                    S.t(
+                                      'Payout request submitted for review',
+                                      'تم تسجيل طلب سحب الأرباح للمراجعة',
+                                    ),
                                   ),
                                 ),
                               );
                             },
                             icon: const Icon(Icons.account_balance),
                             label: Text(
-                              'سحب الأرباح',
-                              style: text(17, FontWeight.w800, Colors.white),
+                              S.t('Request payout', 'سحب الأرباح'),
+                              style: text(15, FontWeight.w800, Colors.white),
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: kEarningsGreen,

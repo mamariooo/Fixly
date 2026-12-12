@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/database/firestore_paths.dart';
 import '../../core/database/user_repository.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../main.dart' show appLocale;
 import 'Earnings.dart';
 import 'History.dart';
 import 'Profile.dart';
@@ -24,8 +25,8 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
   bool isOnline = true;
   int tabIndex = 0;
 
-  String _techName = 'فني Fixly';
-  String _techArea = 'مدينة نصر، القاهرة';
+  String _techName = '';
+  String _techArea = '';
 
   @override
   void initState() {
@@ -78,56 +79,65 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      TechnicianHomeBody(
-        technicianName: _techName,
-        technicianArea: _techArea,
-        isOnline: isOnline,
-        onToggleOnline: _toggleOnlineStatus,
-      ),
-      const JobsTab(),
-      const TechnicianEarningsScreen(),
-      const TechnicianProfileScreen(),
-    ];
+    return ListenableBuilder(
+      listenable: appLocale,
+      builder: (context, _) {
+        final pages = [
+          TechnicianHomeBody(
+            technicianName: _techName.isEmpty
+                ? S.t('Fixly technician', 'فني Fixly')
+                : _techName,
+            technicianArea: _techArea.isEmpty
+                ? S.t('Service area not set', 'لم تحدد منطقة الخدمة')
+                : _techArea,
+            isOnline: isOnline,
+            onToggleOnline: _toggleOnlineStatus,
+          ),
+          JobsTab(),
+          TechnicianEarningsScreen(),
+          TechnicianProfileScreen(),
+        ];
 
-    return Directionality(
-      textDirection: S.isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        backgroundColor: kBg,
-        body: IndexedStack(index: tabIndex, children: pages),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: tabIndex,
-          onTap: (index) => setState(() => tabIndex = index),
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: Colors.white,
-          selectedItemColor: kNavy,
-          unselectedItemColor: kGrey,
-          selectedLabelStyle: techTextStyle(12, FontWeight.w800, kNavy),
-          unselectedLabelStyle: techTextStyle(12, FontWeight.w600, kGrey),
-          items: [
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.home_outlined),
-              activeIcon: const Icon(Icons.home),
-              label: S.t('Home', 'الرئيسية'),
+        return Directionality(
+          textDirection: S.isAr ? TextDirection.rtl : TextDirection.ltr,
+          child: Scaffold(
+            backgroundColor: kBg,
+            body: IndexedStack(index: tabIndex, children: pages),
+            bottomNavigationBar: BottomNavigationBar(
+              currentIndex: tabIndex,
+              onTap: (index) => setState(() => tabIndex = index),
+              type: BottomNavigationBarType.fixed,
+              backgroundColor: Colors.white,
+              selectedItemColor: kNavy,
+              unselectedItemColor: kGrey,
+              selectedLabelStyle: techTextStyle(12, FontWeight.w800, kNavy),
+              unselectedLabelStyle: techTextStyle(12, FontWeight.w600, kGrey),
+              items: [
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.home_outlined),
+                  activeIcon: const Icon(Icons.home),
+                  label: S.t('Home', 'الرئيسية'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  activeIcon: const Icon(Icons.calendar_today),
+                  label: S.t('Jobs', 'الشغل'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.payments_outlined),
+                  activeIcon: const Icon(Icons.payments),
+                  label: S.t('Earnings', 'الأرباح'),
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.person_outline),
+                  activeIcon: const Icon(Icons.person),
+                  label: S.t('Profile', 'حسابي'),
+                ),
+              ],
             ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.calendar_today_outlined),
-              activeIcon: const Icon(Icons.calendar_today),
-              label: S.t('Jobs', 'الشغل'),
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.payments_outlined),
-              activeIcon: const Icon(Icons.payments),
-              label: S.t('Earnings', 'الأرباح'),
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.person_outline),
-              activeIcon: const Icon(Icons.person),
-              label: S.t('Profile', 'حسابي'),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

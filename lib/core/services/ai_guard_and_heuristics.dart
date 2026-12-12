@@ -1,6 +1,6 @@
-import '../l10n/app_strings.dart';
+import 'package:fixly/core/models/ai_models.dart';
 
-import 'ai_models.dart';
+import '../l10n/app_strings.dart';
 
 class AiGuardAndHeuristics {
   AiGuardAndHeuristics._();
@@ -12,10 +12,15 @@ class AiGuardAndHeuristics {
         lower.contains('تكييف')) {
       return 'Air Conditioning';
     }
-    if (lower.contains('plumb') || lower.contains('سباك')) return 'Plumbing';
-    if (lower.contains('electr') || lower.contains('كهرب')) return 'Electrical';
-    if (lower.contains('appliance') || lower.contains('أجهز'))
+    if (lower.contains('plumb') || lower.contains('سباك')) {
+      return 'Plumbing';
+    }
+    if (lower.contains('electr') || lower.contains('كهرب')) {
+      return 'Electrical';
+    }
+    if (lower.contains('appliance') || lower.contains('أجهز')) {
       return 'Appliances';
+    }
     if (lower.contains('carpent') || lower.contains('نجار')) return 'Carpentry';
     if (lower.contains('paint') || lower.contains('دهان')) return 'Painting';
     if (lower.contains('clean') || lower.contains('تنظيف')) return 'Cleaning';
@@ -151,7 +156,8 @@ class AiGuardAndHeuristics {
 
     // Offline fallback cannot analyze image pixels. Be explicit so the UI
     // does not present a text heuristic as a photo diagnosis.
-    final imageOnlyGeneric = hasImage &&
+    final imageOnlyGeneric =
+        hasImage &&
         (t.isEmpty ||
             t.contains('analyze this') ||
             t.contains('تحليل صورة') ||
@@ -175,6 +181,7 @@ class AiGuardAndHeuristics {
         ),
         source: AiResultSource.localFallback,
         fallbackReason: fallbackReason,
+        imageAnalysisUnavailable: true,
       );
     }
 

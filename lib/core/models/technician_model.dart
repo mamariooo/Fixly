@@ -4,7 +4,8 @@ import 'dart:math';
 class TechnicianModel {
   final String id;
   final String name;
-  final String specialty; // Air Conditioning, Plumbing, Electrical, Appliances, Carpentry
+  final String
+  specialty; // Air Conditioning, Plumbing, Electrical, Appliances, Carpentry
   final String phone;
   final String? photoUrl;
   final double rating;
@@ -48,7 +49,8 @@ class TechnicianModel {
     required double lon2,
   }) {
     const double p = 0.017453292519943295; // Math.PI / 180
-    final double a = 0.5 -
+    final double a =
+        0.5 -
         cos((lat2 - lat1) * p) / 2 +
         cos(lat1 * p) * cos(lat2 * p) * (1 - cos((lon2 - lon1) * p)) / 2;
     final km = 12742 * asin(sqrt(a)); // 2 * R; R = 6371 km
@@ -98,7 +100,10 @@ class TechnicianModel {
   factory TechnicianModel.fromMap(Map<String, dynamic> map, String docId) {
     return TechnicianModel(
       id: docId,
-      name: (map['name'] as String?) ?? (map['fullName'] as String?) ?? 'فني Fixly',
+      name:
+          (map['name'] as String?) ??
+          (map['fullName'] as String?) ??
+          'فني Fixly',
       specialty: (map['specialty'] as String?) ?? 'Air Conditioning',
       phone: (map['phone'] as String?) ?? '',
       photoUrl: map['photoUrl'] as String?,

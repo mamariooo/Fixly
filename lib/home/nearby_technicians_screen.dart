@@ -207,7 +207,11 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                         const SizedBox(height: 4),
                         Text(
                           S.categoryLabel(tech.specialty),
-                          style: _font(15, weight: FontWeight.w600, color: kGrey),
+                          style: _font(
+                            15,
+                            weight: FontWeight.w600,
+                            color: kGrey,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Row(
@@ -232,7 +236,10 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                 ],
               ),
               const SizedBox(height: 18),
-              Text(S.k('about_tech'), style: _font(16, weight: FontWeight.w800)),
+              Text(
+                S.k('about_tech'),
+                style: _font(16, weight: FontWeight.w800),
+              ),
               const SizedBox(height: 6),
               Text(
                 tech.bio.isNotEmpty
@@ -250,7 +257,10 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(S.k('estimated_rate'), style: _font(12, color: kGrey)),
+                      Text(
+                        S.k('estimated_rate'),
+                        style: _font(12, color: kGrey),
+                      ),
                       Text(
                         '~${tech.hourlyRate} ${S.k('egp')}',
                         style: _font(
@@ -285,7 +295,11 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
                   icon: const Icon(Icons.send_rounded, color: Colors.white),
                   label: Text(
                     S.t('Request This Technician', 'إرسال الطلب لهذا الفني'),
-                    style: _font(16, weight: FontWeight.w800, color: Colors.white),
+                    style: _font(
+                      16,
+                      weight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: kNavy,
@@ -336,7 +350,10 @@ class _NearbyTechniciansScreenState extends State<NearbyTechniciansScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            S.t('Request sent to ${tech.name}', 'تم إرسال الطلب إلى ${tech.name}'),
+            S.t(
+              'Request sent to ${tech.name}',
+              'تم إرسال الطلب إلى ${tech.name}',
+            ),
           ),
         ),
       );
@@ -591,7 +608,8 @@ class _TechnicianItemCard extends StatelessWidget {
                       ? NetworkImage(tech.photoUrl!)
                       : null,
                   child:
-                      tech.photoUrl == null || !tech.photoUrl!.startsWith('http')
+                      tech.photoUrl == null ||
+                          !tech.photoUrl!.startsWith('http')
                       ? Text(
                           tech.name
                               .split(' ')
@@ -617,6 +635,8 @@ class _TechnicianItemCard extends StatelessWidget {
                           Flexible(
                             child: Text(
                               tech.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.getFont(
                                 font,
                                 fontSize: 17,
@@ -658,6 +678,8 @@ class _TechnicianItemCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '${S.categoryLabel(tech.specialty)} · ${tech.area}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.getFont(
                           font,
                           fontSize: 13,
@@ -665,40 +687,52 @@ class _TechnicianItemCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Row(
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Icon(
-                            Icons.star,
-                            color: Color(0xFFF5B301),
-                            size: 16,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star,
+                                color: Color(0xFFF5B301),
+                                size: 16,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                tech.ratingCount > 0
+                                    ? '${tech.rating.toStringAsFixed(1)} (${tech.ratingCount})'
+                                    : S.t('New', 'جديد'),
+                                style: GoogleFonts.getFont(
+                                  font,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: kNavy,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            tech.ratingCount > 0
-                                ? '${tech.rating.toStringAsFixed(1)} (${tech.ratingCount})'
-                                : S.t('New', 'جديد'),
-                            style: GoogleFonts.getFont(
-                              font,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: kNavy,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Icon(
-                            Icons.near_me_outlined,
-                            color: kGrey,
-                            size: 15,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            '${tech.distanceKm} ${S.k('km')}',
-                            style: GoogleFonts.getFont(
-                              font,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: kGrey,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.near_me_outlined,
+                                color: kGrey,
+                                size: 15,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                '${tech.distanceKm} ${S.k('km')}',
+                                style: GoogleFonts.getFont(
+                                  font,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: kGrey,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

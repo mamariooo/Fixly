@@ -78,7 +78,9 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   }
 
   void _scrollToBottom() {
+    if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
           _scrollCtrl.position.maxScrollExtent,
@@ -99,7 +101,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       setState(() => _sending = true);
       try {
         await SupportService.instance.addUserMessage(_activeTicketId!, text);
-        _scrollToBottom();
+        if (mounted) _scrollToBottom();
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -143,9 +145,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(S.t('Support error: $e', 'خطأ في الدعم: $e')),
-        ),
+        SnackBar(content: Text(S.t('Support error: $e', 'خطأ في الدعم: $e'))),
       );
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -234,11 +234,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               if (badge != null) ...[
                 Text(
                   badge,
-                  style: _font(
-                    11,
-                    weight: FontWeight.w800,
-                    color: kBlue,
-                  ),
+                  style: _font(11, weight: FontWeight.w800, color: kBlue),
                 ),
                 const SizedBox(height: 4),
               ],
@@ -316,8 +312,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             Text(
                               _activeTicketId != null
                                   ? S.t(
-                                      'Live Admin Ticket · #${_activeTicketId!.substring(0, 6)}',
-                                      'تذكرة دعم مباشر · #${_activeTicketId!.substring(0, 6)}',
+                                      'Live Admin Ticket · #${_activeTicketId!.length >= 6 ? _activeTicketId!.substring(0, 6) : _activeTicketId}',
+                                      'تذكرة دعم مباشر · #${_activeTicketId!.length >= 6 ? _activeTicketId!.substring(0, 6) : _activeTicketId}',
                                     )
                                   : S.k('support_sub'),
                               style: _font(12, color: kGrey),
@@ -392,7 +388,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                 final m = msgs[i];
                                 final isMine = m.senderRole == 'user';
                                 final badge = m.senderRole == 'admin'
-                                    ? S.t('Fixly Admin Support', 'إدارة دعم Fixly')
+                                    ? S.t(
+                                        'Fixly Admin Support',
+                                        'إدارة دعم Fixly',
+                                      )
                                     : (m.senderRole == 'bot'
                                           ? S.t('Support Bot', 'مساعد الدعم')
                                           : null);

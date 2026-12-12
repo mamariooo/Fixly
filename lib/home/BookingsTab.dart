@@ -63,7 +63,12 @@ class BookingsTab extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 12),
     child: Text(
       text,
-      style: _font(14, weight: FontWeight.w800, letterSpacing: 0.8, color: kGrey),
+      style: _font(
+        14,
+        weight: FontWeight.w800,
+        letterSpacing: 0.8,
+        color: kGrey,
+      ),
     ),
   );
 
@@ -295,12 +300,7 @@ class BookingsTab extends StatelessWidget {
       );
     }
     if (!kIsWeb && File(p).existsSync()) {
-      return Image.file(
-        File(p),
-        width: 70,
-        height: 70,
-        fit: BoxFit.cover,
-      );
+      return Image.file(File(p), width: 70, height: 70, fit: BoxFit.cover);
     }
     return Container(
       width: 70,
@@ -389,76 +389,74 @@ class BookingsTab extends StatelessWidget {
               ),
               const SizedBox(height: 10),
             ],
-            if (breakdown != null) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          S.k('service_price'),
-                          style: _font(
-                            13,
-                            weight: FontWeight.w700,
-                            color: const Color(0xFF166534),
-                          ),
-                        ),
-                        Text(
-                          '${breakdown.grossPrice} ${S.egp}',
-                          style: _font(
-                            18,
-                            weight: FontWeight.w800,
-                            color: const Color(0xFF15803D),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${S.k('platform_commission')} (${breakdown.commissionPercent}%)',
-                          style: _font(12, color: kGrey),
-                        ),
-                        Text(
-                          '${breakdown.commissionAmount} ${S.egp}',
-                          style: _font(12, weight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          S.k('tech_net_amount'),
-                          style: _font(12, color: kGrey),
-                        ),
-                        Text(
-                          '${breakdown.technicianNetAmount} ${S.egp}',
-                          style: _font(12, weight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 14),
-                    Text(
-                      S.k('direct_settlement_note'),
-                      style: _font(12, color: kGrey),
-                    ),
-                  ],
-                ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
               ),
-              const SizedBox(height: 12),
-            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        S.k('service_price'),
+                        style: _font(
+                          13,
+                          weight: FontWeight.w700,
+                          color: const Color(0xFF166534),
+                        ),
+                      ),
+                      Text(
+                        '${breakdown.grossPrice} ${S.egp}',
+                        style: _font(
+                          18,
+                          weight: FontWeight.w800,
+                          color: const Color(0xFF15803D),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${S.k('platform_commission')} (${breakdown.commissionPercent}%)',
+                        style: _font(12, color: kGrey),
+                      ),
+                      Text(
+                        '${breakdown.commissionAmount} ${S.egp}',
+                        style: _font(12, weight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        S.k('tech_net_amount'),
+                        style: _font(12, color: kGrey),
+                      ),
+                      Text(
+                        '${breakdown.technicianNetAmount} ${S.egp}',
+                        style: _font(12, weight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 14),
+                  Text(
+                    S.k('direct_settlement_note'),
+                    style: _font(12, color: kGrey),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             if (b.aiSummary != null && b.aiSummary!.isNotEmpty) ...[
               Container(
                 width: double.infinity,
@@ -557,7 +555,11 @@ class BookingsTab extends StatelessWidget {
                   ),
                   child: Text(
                     S.k('rate_technician'),
-                    style: _font(15, weight: FontWeight.w800, color: Colors.white),
+                    style: _font(
+                      15,
+                      weight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -589,24 +591,42 @@ class BookingsTab extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(S.k('rate_technician')),
-          content: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: kBorder),
+          ),
+          title: Text(
+            S.k('rate_technician'),
+            style: _font(20, weight: FontWeight.w700, color: kNavy),
+            textAlign: TextAlign.center,
+          ),
+          content: Wrap(
+            alignment: WrapAlignment.center,
             children: List.generate(
               5,
-              (i) => IconButton(
-                icon: Icon(
-                  i < stars ? Icons.star : Icons.star_border,
-                  color: const Color(0xFFF5B301),
-                  size: 32,
+              (i) => InkWell(
+                onTap: () => setLocal(() => stars = i + 1),
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  width: 40,
+                  height: 48,
+                  child: Center(
+                    child: Icon(
+                      i < stars ? Icons.star : Icons.star_border,
+                      color: const Color(0xFFF5B301),
+                      size: 24,
+                    ),
+                  ),
                 ),
-                onPressed: () => setLocal(() => stars = i + 1),
               ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
+              style: TextButton.styleFrom(foregroundColor: kBlue),
               child: Text(S.k('later')),
             ),
             TextButton(
@@ -614,6 +634,7 @@ class BookingsTab extends StatelessWidget {
                 BookingStore.instance.rate(b, stars);
                 Navigator.pop(ctx);
               },
+              style: TextButton.styleFrom(foregroundColor: kBlue),
               child: Text(S.k('submit')),
             ),
           ],

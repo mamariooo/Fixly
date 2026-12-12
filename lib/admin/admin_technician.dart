@@ -243,7 +243,7 @@ class _AdminTechniciansPageState extends State<AdminTechniciansPage> {
 
       await batch.commit();
 
-      await NotificationStore.instance.add(
+      NotificationStore.instance.add(
         userId: item.docId,
         audience: NotificationAudience.technician,
         title: approve

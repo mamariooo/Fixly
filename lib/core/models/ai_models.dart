@@ -13,20 +13,22 @@ class AiDiagnosisResult {
   final String technicianBrief;
   final AiResultSource source;
   final String? fallbackReason;
+  final bool imageAnalysisUnavailable;
   final bool isOutOfScope;
   final String? outOfScopeMessage;
 
   const AiDiagnosisResult({
     required this.serviceCategory,
-    required this.requiredSpecialty,
+    this.requiredSpecialty = '',
     required this.issueSummary,
     required this.urgency,
     required this.needsExpert,
     required this.confidence,
     required this.safetyAdvice,
     required this.technicianBrief,
-    required this.source,
+    this.source = AiResultSource.localFallback,
     this.fallbackReason,
+    this.imageAnalysisUnavailable = false,
     this.isOutOfScope = false,
     this.outOfScopeMessage,
   });

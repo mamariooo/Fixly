@@ -40,13 +40,18 @@ class IncomingRequestCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'مفيش طلبات جديدة',
+                  S.t('No new requests', 'مفيش طلبات جديدة'),
                   style: techTextStyle(22, FontWeight.w800, kNavy),
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'أول ما عميل يطلب فني أو يرشحك AI هيظهر هنا فوراً.',
-                  style: techTextStyle(14, FontWeight.w500, kGrey),
+                  S.t(
+                    'Customer requests and AI recommendations will appear here.',
+                    'أول ما عميل يطلب فني أو يرشحك AI هيظهر هنا فوراً.',
+                  ),
+                  style: techTextStyle(12, FontWeight.w500, kGrey),
+                  textAlign: TextAlign.center,
                 ),
               ],
             ),
@@ -72,14 +77,14 @@ class IncomingRequestCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   buildTechChip(
-                    'طلب جديد',
+                    S.t('New request', 'طلب جديد'),
                     const Color(0xFFDCE9FF),
                     const Color(0xFF1B4FA8),
                   ),
                   buildTechChip(urgencyLabel, bg, fg),
                   if (req.needsExpert)
                     buildTechChip(
-                      'مطلوب خبير معتمد ★',
+                      S.t('Certified expert required ★', 'مطلوب خبير معتمد ★'),
                       const Color(0xFFFFF3D6),
                       const Color(0xFF8A5300),
                     ),
@@ -91,14 +96,23 @@ class IncomingRequestCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  buildTechInfoItem('الخدمة', req.service),
-                  buildTechInfoItem('الأهمية', urgencyLabel),
+                  buildTechInfoItem(
+                    S.t('Service', 'الخدمة'),
+                    S.categoryLabel(req.service),
+                  ),
+                  buildTechInfoItem(S.t('Urgency', 'الأهمية'), urgencyLabel),
                 ],
               ),
               const SizedBox(height: 10),
-              buildTechInfoItem('العميل', req.clientName ?? 'عميل Fixly'),
+              buildTechInfoItem(
+                S.t('Customer', 'العميل'),
+                req.clientName ?? S.t('Fixly customer', 'عميل Fixly'),
+              ),
               const SizedBox(height: 8),
-              buildTechInfoItem('العنوان', req.address ?? 'غير محدد'),
+              buildTechInfoItem(
+                S.t('Address', 'العنوان'),
+                req.address ?? S.t('Not specified', 'غير محدد'),
+              ),
 
               // ملخص تشخيص الذكاء الاصطناعي
               const SizedBox(height: 14),
@@ -138,7 +152,10 @@ class IncomingRequestCard extends StatelessWidget {
                     Text(
                       req.aiSummary != null && req.aiSummary!.isNotEmpty
                           ? req.aiSummary!
-                          : 'قام العميل بوصف العطل: ${req.issue}، وينصح بالفحص والمعاينة.',
+                          : S.t(
+                              'Customer reported: ${req.issue}. Inspect the issue on site.',
+                              'قام العميل بوصف العطل: ${req.issue}، وينصح بالفحص والمعاينة.',
+                            ),
                       style: techTextStyle(13, FontWeight.w600, kNavy),
                     ),
                   ],
@@ -149,7 +166,10 @@ class IncomingRequestCard extends StatelessWidget {
               if (req.photoUrls.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text(
-                  'الصور المرفقة من العميل:',
+                  S.t(
+                    'Photos attached by customer:',
+                    'الصور المرفقة من العميل:',
+                  ),
                   style: techTextStyle(13, FontWeight.w700, kNavy),
                 ),
                 const SizedBox(height: 8),
@@ -191,7 +211,11 @@ class IncomingRequestCard extends StatelessWidget {
                       onPressed: () {
                         BookingStore.instance.decline(req);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('تم رفض الطلب')),
+                          SnackBar(
+                            content: Text(
+                              S.t('Request declined', 'تم رفض الطلب'),
+                            ),
+                          ),
                         );
                       },
                       style: OutlinedButton.styleFrom(
@@ -202,7 +226,7 @@ class IncomingRequestCard extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        'رفض',
+                        S.t('Decline', 'رفض'),
                         style: techTextStyle(16, FontWeight.w800, kNavy),
                       ),
                     ),

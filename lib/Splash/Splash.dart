@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../Onboarding/onboarding_screen.dart';
 import '../admin/admin_home.dart';
 import '../core/database/user_repository.dart';
-import '../core/l10n/app_strings.dart';
 import '../core/models/app_user.dart';
 import '../core/theme/app_colors.dart';
 import '../home/Dashboard_Technician/technician_home_screen.dart';
@@ -45,17 +44,20 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _bootstrap() async {
+    // Minimum splash time for branding
     final minDelay = Future.delayed(const Duration(milliseconds: 1800));
 
     try {
       final prefs = await SharedPreferences.getInstance();
       final onboardingDone = prefs.getBool('onboarding_completed') ?? false;
-      final user = FirebaseAuth.instance.currentUser;
+
+      final user = await FirebaseAuth.instance.authStateChanges().first;
 
       await minDelay;
       if (!mounted) return;
 
       if (user != null) {
+        // Valid Firebase session → load profile and route by role/status
         final repo = UserRepository();
         AppUser? appUser;
         try {
@@ -68,27 +70,42 @@ class _SplashScreenState extends State<SplashScreen>
 
         if (!mounted) return;
 
+        var isAdmin = appUser?.isAdmin ?? false;
+        if (!isAdmin) {
+          try {
+            isAdmin = await repo.isVerifiedAdmin(user);
+          } catch (e) {
+            debugPrint('Admin session check failed: $e');
+          }
+        }
+
+        if (!mounted) return;
+        if (isAdmin) {
+          _go(const AdminHome());
+          return;
+        }
+
         if (appUser == null) {
+          // Profile missing → force role selection / welcome
           _go(const WelcometoFixly());
           return;
         }
 
-        if (appUser.isAdmin) {
-          final verified = await repo.isVerifiedAdmin(user);
-          if (!mounted) return;
-          _go(verified ? const AdminHome() : const WelcometoFixly());
-          return;
-        }
+        // Pending technician must stay in client mode until approved
+        final canUseTechnician =
+            appUser.isTechnician &&
+            appUser.accountStatus == AccountStatus.active;
 
-        final canUseTechnician = appUser.canOperateAsTechnician;
         if (canUseTechnician && appUser.activeRole == UserRole.technician) {
           _go(const TechnicianHomeScreen());
         } else {
+          // Default / client home
           _go(const HomeScreen());
         }
         return;
       }
 
+      // No session
       if (!onboardingDone) {
         _go(const OnboardingScreen());
       } else {
@@ -180,11 +197,10 @@ class _SplashScreenState extends State<SplashScreen>
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: Text(
-                  S.k('tagline'),
+                  'Smart Help. Right Technician. Right Now.',
                   textAlign: TextAlign.center,
                   maxLines: 2,
-                  style: GoogleFonts.getFont(
-                    S.isAr ? 'Cairo' : 'Manrope',
+                  style: GoogleFonts.manrope(
                     fontSize: 14,
                     color: const Color(0xFF9FB0C8),
                   ),

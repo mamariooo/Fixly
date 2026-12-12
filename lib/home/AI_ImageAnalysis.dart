@@ -1,12 +1,9 @@
 import 'dart:typed_data';
-import 'package:fixly/core/services/ai_models.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../core/l10n/app_strings.dart';
 import '../core/services/fixly_ai_service.dart';
-import '../core/services/storage_service.dart';
 import '../core/theme/app_colors.dart';
 import '../main.dart';
 import 'ai_chat_screen.dart';
@@ -30,23 +27,11 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
   final ImagePicker _picker = ImagePicker();
   Uint8List? _imageBytes;
   String? _imagePath;
-  String? _imageName;
+  String? _imageMimeType;
   AiDiagnosisResult? _result;
 
-  TextStyle _font(
-    double size, {
-    FontWeight weight = FontWeight.w500,
-    Color color = kNavy,
-  }) {
-    return GoogleFonts.getFont(
-      S.isAr ? 'Cairo' : 'Manrope',
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-    );
-  }
-
   Future<void> _choosePhoto() async {
+    final isAr = appLocale.value.languageCode == 'ar';
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       showDragHandle: true,
@@ -56,12 +41,14 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(S.k('take_photo')),
+              title: Text(isAr ? 'التقاط صورة بالكاميرا' : 'Take a photo'),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: Text(S.k('choose_gallery')),
+              title: Text(
+                isAr ? 'اختيار صورة من المعرض' : 'Choose from gallery',
+              ),
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
           ],
@@ -71,53 +58,45 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
     if (source == null || !mounted) return;
 
     try {
-      final file = await _picker.pickImage(source: source, imageQuality: 80);
+      final file = await _picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 70,
+      );
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
-      StorageService.instance.validateFile(
-        bytes: bytes,
-        fileName: file.name,
-        isDocument: false,
-      );
       if (!mounted) return;
 
       setState(() {
         _imageBytes = bytes;
         _imagePath = file.path;
-        _imageName = file.name;
-        _step = 1;
+        _imageMimeType = FixlyAiService.mimeTypeForFileName(file.name);
+        _step = 1; // Analyzing
       });
 
+      // تحليل بالذكاء الاصطناعي الحقيقي
       final diagnosis = await FixlyAiService.instance.diagnoseProblem(
-        description: S.t(
-          'Analyze this home maintenance problem photo',
-          'تحليل صورة مشكلة الصيانة المنزلية المرفقة',
-        ),
+        description: '',
         imageBytes: bytes,
+        mimeType: FixlyAiService.mimeTypeForFileName(file.name),
       );
 
       if (!mounted) return;
 
       setState(() {
         _result = diagnosis;
-        _step = 2;
+        _step = 2; // Result
       });
-    } on StorageException catch (e) {
-      if (!mounted) return;
-      setState(() => _step = 0);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted) return;
       setState(() => _step = 0);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            S.t(
-              'Could not open the camera/gallery',
-              'تعذر فتح الكاميرا أو المعرض',
-            ),
+            isAr
+                ? 'تعذر فتح الكاميرا أو المعرض'
+                : 'Could not open the camera/gallery',
           ),
         ),
       );
@@ -129,7 +108,7 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
       _step = 0;
       _imageBytes = null;
       _imagePath = null;
-      _imageName = null;
+      _imageMimeType = null;
       _result = null;
     });
   }
@@ -143,17 +122,18 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
         builder: (_) => AiChatScreen(
           initialPhotoBytes: _imageBytes,
           initialPhotoPath: _imagePath,
-          initialPhotoName: _imageName,
-          initialMessage: S.t(
-            'Image analysis detected (${r.serviceCategory}): ${r.issueSummary} (Urgency: ${r.urgency}).',
-            'تحليل الصورة أظهر عطل في (${S.categoryLabel(r.serviceCategory)}): ${r.issueSummary} (الأهمية: ${r.urgency}).',
-          ),
+          initialPhotoMimeType: _imageMimeType,
+          initialMessage: r.imageAnalysisUnavailable
+              ? null
+              : 'Image diagnosis: ${r.serviceCategory}. ${r.issueSummary} Urgency: ${r.urgency}.',
         ),
       ),
     );
   }
 
+  // ---------- Header ----------
   Widget _header() {
+    final isAr = appLocale.value.languageCode == 'ar';
     return Row(
       children: [
         InkWell(
@@ -171,16 +151,19 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
           ),
         ),
         const SizedBox(width: 16),
-        Expanded(
-          child: Text(
-            S.t('AI Image Analysis', 'تحليل الصور بالذكاء الاصطناعي'),
-            style: _font(20, weight: FontWeight.w800),
+        Text(
+          isAr ? 'تحليل الصور بالذكاء الاصطناعي' : 'AI Image Analysis',
+          style: GoogleFonts.manrope(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: kNavy,
           ),
         ),
       ],
     );
   }
 
+  // ---------- Stepper ----------
   Widget _stepItem(int index, String label) {
     final active = index <= _step;
     return Row(
@@ -206,9 +189,9 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
         const SizedBox(width: 6),
         Text(
           label,
-          style: _font(
-            14,
-            weight: active ? FontWeight.w800 : FontWeight.w600,
+          style: GoogleFonts.manrope(
+            fontSize: 14,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
             color: active ? kNavy : kGrey,
           ),
         ),
@@ -226,18 +209,21 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
   }
 
   Widget _stepper() {
+    final isAr = appLocale.value.languageCode == 'ar';
     return Row(
       children: [
-        _stepItem(0, S.t('Upload', 'رفع الصورة')),
+        _stepItem(0, isAr ? 'رفع الصورة' : 'Upload'),
         _stepLineWidget(),
-        _stepItem(1, S.t('Analyzing', 'جاري التحليل')),
+        _stepItem(1, isAr ? 'جاري التحليل' : 'Analyzing'),
         _stepLineWidget(),
-        _stepItem(2, S.t('Result', 'النتيجة')),
+        _stepItem(2, isAr ? 'النتيجة' : 'Result'),
       ],
     );
   }
 
+  // ---------- Upload box ----------
   Widget _uploadBox() {
+    final isAr = appLocale.value.languageCode == 'ar';
     return GestureDetector(
       onTap: _choosePhoto,
       child: Container(
@@ -262,21 +248,23 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              S.t(
-                'Upload a photo of the problem',
-                'ارفع صورة واضحة للعطل أو المشكلة',
-              ),
+              isAr
+                  ? 'ارفع صورة واضحة للعطل أو المشكلة'
+                  : 'Upload a photo of the problem',
               textAlign: TextAlign.center,
-              style: _font(20, weight: FontWeight.w800),
+              style: GoogleFonts.manrope(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: kNavy,
+              ),
             ),
             const SizedBox(height: 10),
             Text(
-              S.t(
-                'Clear, well-lit photos give better Gemini AI diagnosis and technician matching.',
-                'الصور الواضحة تساعد Gemini AI في تحديد العطل بدقة وترشيح الفني الأنسب.',
-              ),
+              isAr
+                  ? 'الصور الواضحة والمضاءة جيداً تساعد الذكاء الاصطناعي في تحديد العطل بدقة وترشيح الفني الأنسب'
+                  : 'Clear, well-lit photos give better AI diagnosis and matching.',
               textAlign: TextAlign.center,
-              style: _font(14, color: kGrey),
+              style: GoogleFonts.manrope(fontSize: 14, color: kGrey),
             ),
           ],
         ),
@@ -284,7 +272,9 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
     );
   }
 
+  // ---------- Analyzing ----------
   Widget _analyzingView() {
+    final isAr = appLocale.value.languageCode == 'ar';
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -303,15 +293,22 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
           const CircularProgressIndicator(color: kBlue),
           const SizedBox(height: 18),
           Text(
-            S.k('analysis_pending'),
+            isAr
+                ? 'يقوم Fixly AI بتحليل الصورة وتشخيص العطل...'
+                : 'Fixly AI is analyzing your photo...',
             textAlign: TextAlign.center,
-            style: _font(18, weight: FontWeight.w800),
+            style: GoogleFonts.manrope(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: kNavy,
+            ),
           ),
         ],
       ),
     );
   }
 
+  // ---------- Result ----------
   Widget _resultRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -320,16 +317,28 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
         children: [
           Text(
             label,
-            style: _font(12, weight: FontWeight.w800, color: kGrey),
+            style: GoogleFonts.manrope(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: kGrey,
+            ),
           ),
           const SizedBox(height: 3),
-          Text(value, style: _font(16, weight: FontWeight.w800)),
+          Text(
+            value,
+            style: GoogleFonts.manrope(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: kNavy,
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _resultView() {
+    final isAr = appLocale.value.languageCode == 'ar';
     final r = _result!;
     final percent = (r.confidence * 100).round();
 
@@ -359,55 +368,63 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: r.isFromGemini
-                        ? const Color(0xFFDDF3E6)
-                        : const Color(0xFFFEF0C7),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    r.isFromGemini
-                        ? S.k('gemini_source')
-                        : S.k('fallback_source'),
-                    style: _font(
-                      12,
-                      weight: FontWeight.w700,
-                      color: r.isFromGemini
-                          ? const Color(0xFF14733A)
-                          : const Color(0xFF7A2E0E),
+                if (r.imageAnalysisUnavailable) ...[
+                  Text(
+                    r.fallbackReason ??
+                        (isAr
+                            ? 'لم يتم تحليل الصورة. أضف وصفاً للمشكلة أو فعّل خدمة الذكاء الاصطناعي.'
+                            : 'The photo was not analyzed. Add a description or enable the AI service.'),
+                    style: GoogleFonts.manrope(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF7A2E0E),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                _resultRow(
-                  S.k('detected_service'),
-                  S.categoryLabel(r.serviceCategory),
-                ),
-                _resultRow(S.k('possible_issue'), r.issueSummary),
-                _resultRow(
-                  S.t('Difficulty Level', 'مستوى الخبرة المطلوبة'),
-                  r.needsExpert ? S.k('needs_expert') : S.k('general_tech'),
-                ),
-                _resultRow(S.t('Urgency', 'الأهمية'), r.urgency),
-                Text(
-                  '${S.k('ai_confidence')}  $percent%',
-                  style: _font(12, weight: FontWeight.w800, color: kGrey),
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: r.confidence,
-                    minHeight: 7,
-                    color: kBlue,
-                    backgroundColor: _stepInactiveBg,
+                  const SizedBox(height: 12),
+                  _resultRow(
+                    isAr ? 'الخطوة التالية' : 'NEXT STEP',
+                    r.issueSummary,
                   ),
-                ),
+                ] else ...[
+                  _resultRow(
+                    isAr ? 'مصدر التحليل' : 'ANALYSIS SOURCE',
+                    r.source == AiResultSource.gemini
+                        ? 'Firebase AI'
+                        : (isAr ? 'تحليل نصي احتياطي' : 'Text-only fallback'),
+                  ),
+                  _resultRow(isAr ? 'الخدمة' : 'SERVICE', r.serviceCategory),
+                  _resultRow(
+                    isAr ? 'العطل المحتمل' : 'POSSIBLE ISSUE',
+                    r.issueSummary,
+                  ),
+                  _resultRow(
+                    isAr ? 'مستوى الخبرة المطلوبة' : 'DIFFICULTY LEVEL',
+                    r.needsExpert
+                        ? (isAr
+                              ? 'يحتاج خبير معتمد ★'
+                              : 'Requires Certified Expert ★')
+                        : (isAr ? 'صيانة عامة' : 'Standard Repair'),
+                  ),
+                  _resultRow(isAr ? 'الأهمية' : 'URGENCY', r.urgency),
+                  Text(
+                    '${isAr ? 'دقة التشخيص' : 'AI CONFIDENCE'}  $percent%',
+                    style: GoogleFonts.manrope(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: kGrey,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: r.confidence,
+                      minHeight: 7,
+                      color: kBlue,
+                      backgroundColor: _stepInactiveBg,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -429,74 +446,66 @@ class _AiImageAnalysisScreenState extends State<AiImageAnalysisScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Locale>(
-      valueListenable: appLocale,
-      builder: (context, _, _) {
-        return Scaffold(
-          backgroundColor: kBg,
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _header(),
-                  const SizedBox(height: 16),
-                  _stepper(),
-                  const SizedBox(height: 16),
-                  Expanded(child: _body()),
-                  const SizedBox(height: 16),
-                  if (_step != 1)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: _step == 0
-                            ? _choosePhoto
-                            : _continueWithResult,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: kNavy,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Text(
-                          _step == 0
-                              ? S.t('Choose photo', 'اختيار صورة')
-                              : S.t(
-                                  'Continue to AI Chat & Technician Match',
-                                  'المتابعة لترشيح الفني والطلب',
-                                ),
-                          style: _font(
-                            16,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
+    final isAr = appLocale.value.languageCode == 'ar';
+    return Scaffold(
+      backgroundColor: kBg,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _header(),
+              const SizedBox(height: 16),
+              _stepper(),
+              const SizedBox(height: 16),
+              Expanded(child: _body()),
+              const SizedBox(height: 16),
+              if (_step != 1)
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: _step == 0 ? _choosePhoto : _continueWithResult,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kNavy,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                  if (_step == 2)
-                    Center(
-                      child: TextButton(
-                        onPressed: _reset,
-                        child: Text(
-                          S.t('Analyze another photo', 'تحليل صورة أخرى'),
-                          style: _font(
-                            15,
-                            weight: FontWeight.w700,
-                            color: kBlue,
-                          ),
-                        ),
+                    child: Text(
+                      _step == 0
+                          ? (isAr ? 'اختيار صورة' : 'Choose photo')
+                          : (isAr
+                                ? 'المتابعة لترشيح الفني والطلب'
+                                : 'Continue to AI Chat & Technician Match'),
+                      style: GoogleFonts.manrope(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+              if (_step == 2)
+                Center(
+                  child: TextButton(
+                    onPressed: _reset,
+                    child: Text(
+                      isAr ? 'تحليل صورة أخرى' : 'Analyze another photo',
+                      style: GoogleFonts.manrope(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: kBlue,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
